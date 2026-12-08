@@ -2,7 +2,7 @@
 
 #include "EngineHost.h"
 
-#include <particles/render/Renderer.h>
+#include <particles/rhi/Device.h>
 
 #include <QLabel>
 #include <QTimer>
@@ -59,21 +59,27 @@ MainWindow::MainWindow(EngineHost& engineHost, QWidget* parent)
 void MainWindow::UpdateEngineStatus()
 {
     const particles::Engine& engine = m_engineHost.GetEngine();
-    const particles::IRenderer* renderer = engine.GetRenderer();
+    const particles::rhi::IDevice* device = engine.GetDevice();
 
-    if (!m_engineHost.IsRunning() || renderer == nullptr)
+    if (!m_engineHost.IsRunning() || device == nullptr)
     {
         m_engineStatus->setText(tr("Engine %1: not running (see the browser console)")
                                     .arg(ToQString(particles::Engine::GetVersion())));
         return;
     }
 
-    const particles::Extent2D extent = renderer->GetSurfaceExtent();
-    m_engineStatus->setText(tr("Engine %1\nBackend: %2\nDevice: %3\nViewport: %4 x %5\nFrame: %6")
+    const particles::EngineStats& stats = engine.GetStats();
+    const particles::Extent2D extent = device->GetSwapchainExtent();
+    const double fps = stats.frameTimeMs > 0.0f ? 1000.0 / stats.frameTimeMs : 0.0;
+
+    m_engineStatus->setText(tr("Engine %1\nBackend: %2\nDevice: %3\nViewport: %4 x %5\n"
+                               "Frame: %6 (%7 FPS)\nParticles: %8")
                                 .arg(ToQString(particles::Engine::GetVersion()))
-                                .arg(ToQString(particles::ToString(renderer->GetBackend())))
-                                .arg(QString::fromStdString(renderer->GetDeviceDescription()))
+                                .arg(ToQString(particles::rhi::ToString(device->GetBackend())))
+                                .arg(ToQString(device->GetDescription()))
                                 .arg(extent.width)
                                 .arg(extent.height)
-                                .arg(engine.GetFrameIndex()));
+                                .arg(stats.frameIndex)
+                                .arg(fps, 0, 'f', 0)
+                                .arg(stats.particleCount));
 }

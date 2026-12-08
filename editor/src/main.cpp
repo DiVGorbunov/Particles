@@ -7,9 +7,9 @@ namespace {
 
 // Where the engine renders. On the web this is a <canvas> that the host page
 // places next to the Qt UI container (see editor/web/index.html).
-particles::SurfaceDesc CreateViewportSurface()
+particles::rhi::SurfaceDesc CreateViewportSurface()
 {
-    particles::SurfaceDesc surface;
+    particles::rhi::SurfaceDesc surface;
 #if defined(__EMSCRIPTEN__)
     surface.canvasSelector = "#viewport";
 #endif

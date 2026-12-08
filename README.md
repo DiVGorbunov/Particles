@@ -2,42 +2,59 @@
 
 Редактор систем частиц: движок на C++20, UI на Qt 6, рендер — WebGL 2.0 в вебе и DirectX 12 на десктопе.
 
-## Текущее состояние (0.1.0)
+## Текущее состояние
 
-Каркас проекта:
-
-- движок `particles_engine` с абстракцией рендера (`Engine::Init` / `Tick` / `Shutdown`, интерфейс `IRenderer`);
-- бэкенд **WebGL2**: свой WebGL-контекст на `<canvas>`, очистка кадра одним цветом;
-- редактор `particles_editor` на Qt Widgets, собирается через Qt for WebAssembly и показывает строку и статус движка;
+- движок `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), RHI, рендерер и CPU-симуляция частиц;
+- RHI с бэкендом **WebGL2**: буферы, шейдеры, пайплайны (PSO), render pass, command list, хэндлы;
+- демо: фонтан примерно из 1000 частиц, симуляция на CPU, отрисовка инстансингом с аддитивным смешиванием;
+- редактор `particles_editor` на Qt Widgets, собирается через Qt for WebAssembly и показывает статус движка;
 - бэкенд **DX12** пока не реализован: CMake явно сообщает об этом при конфигурации под Windows.
 
 ## Архитектура
 
 ```
-editor/  (Qt, приложение)                 engine/  (без Qt, статическая библиотека)
-┌──────────────────────────┐              ┌─────────────────────────────────────┐
-│ main.cpp                 │              │ core/Engine     Init/Tick/Shutdown  │
-│ EngineHost ── владеет ───┼─────────────►│ core/Log                            │
-│   цикл кадров:           │              │ render/IRenderer   (интерфейс)      │
-│   rAF (web) / QTimer     │              │ render/RendererFactory              │
-│ MainWindow  (Qt UI)      │              │   ├─ webgl/WebGLRenderer  ← сейчас  │
-└──────────────────────────┘              │   └─ dx12/DX12Renderer   ← далее    │
-                                          └─────────────────────────────────────┘
+editor/  (Qt)                engine/  (без Qt, статическая библиотека)
+┌───────────────────┐        ┌────────────────────────────────────────────────┐
+│ main.cpp          │        │ core/Engine        Init / Tick / Shutdown      │
+│ EngineHost ───────┼───────►│   ├─ simulation/ParticleEmitter   (CPU)        │
+│  rAF / QTimer     │        │   └─ render/Renderer   проходы кадра           │
+│ MainWindow (UI)   │        │        └─ render/ParticleRenderer              │
+└───────────────────┘        │ rhi/  IDevice, ICommandList, хэндлы            │
+                             │   ├─ rhi/webgl  WebGLDevice    ← сейчас        │
+                             │   └─ rhi/dx12   DX12Device     ← далее         │
+                             └────────────────────────────────────────────────┘
 ```
+
+Слои: **Engine → Renderer → RHI → бэкенд**. Выше RHI код не знает, какой графический API под ним.
+
+### RHI (`engine/include/particles/rhi`)
+
+- **`IDevice`** создаёт ресурсы, отдаёт возможности (`DeviceCaps`) и swapchain, начинает и заканчивает кадр.
+- **`ICommandList`** записывает работу кадра: render pass, пайплайн, буферы, viewport/scissor, `Draw`/`DrawIndexed` с инстансингом.
+- **Ресурсы адресуются хэндлами** (`BufferHandle`, `ShaderHandle`, `PipelineHandle`) с поколением: обращение к удалённому ресурсу обнаруживается.
+- **Буферы:** vertex / index / uniform, `Static` (данные при создании) или `Dynamic` (обновляются каждый кадр).
+- **Пайплайн (PSO)** неизменяемый: шейдеры, раскладка вершин (на вершину или на инстанс), топология, rasterizer, depth-stencil, blend (пресеты: alpha, premultiplied, additive, multiply), форматы целей.
+- **Alpha test** — не состояние пайплайна, а `discard` в шейдере.
+- **Ограничения WebGL2 заложены в API:** нет compute, нет `baseVertex`/`firstInstance`, uniform-блоки связываются по имени (`UniformBufferBinding`).
+
+### Прочее
 
 - **Движок не зависит от Qt.** Редактор передаёт ему `SurfaceDesc` — куда рисовать: CSS-селектор `<canvas>` в вебе, `HWND` на Windows.
-- **Бэкенд выбирается при сборке** (`PARTICLES_RENDER_BACKEND`: `WebGL2` | `DX12`); в коде движка доступен через `RenderBackend` и `CreateRenderer()`.
+- **Бэкенд выбирается при сборке** (`PARTICLES_RENDER_BACKEND`: `WebGL2` | `DX12`), устройство создаёт `rhi::CreateDevice()`.
 - **В вебе** Qt UI и рендер движка живут в разных элементах страницы (`#qt-ui` и `#viewport`, см. [editor/web/index.html](editor/web/index.html)), поэтому их WebGL-состояния не пересекаются.
+- **Шейдеры** пока на GLSL ES 3.00 прямо в коде; с появлением DX12 перейдут на HLSL с кросс-компиляцией.
 
 ```
-CMakeLists.txt           корневой проект
-CMakePresets.json        пресеты web-debug / web-release
-cmake/                   выбор платформы и бэкенда, общие флаги
-engine/include/particles публичный API движка
-engine/src               реализация, render/webgl — WebGL2-бэкенд
-editor/src               Qt-приложение
-editor/web/index.html    страница веб-сборки
-tools/                   bootstrap, сборка, локальный сервер
+CMakeLists.txt             корневой проект
+CMakePresets.json          пресеты web-debug / web-release
+cmake/                     выбор платформы и бэкенда, общие флаги
+engine/include/particles   публичный API: core/, rhi/
+engine/src/rhi             реализации RHI (webgl/)
+engine/src/render          рендерер поверх RHI
+engine/src/simulation      симуляция частиц
+editor/src                 Qt-приложение
+editor/web/index.html      страница веб-сборки
+tools/                     bootstrap, сборка, локальный сервер
 ```
 
 ## Зависимости
