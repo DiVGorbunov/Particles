@@ -134,4 +134,20 @@ public:
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
 
+// Stretches particles along their direction of flight, so fast particles become streaks
+// (sparks, rain). The width stays `size`; the length along the velocity is
+//   length = size + speed * lengthPerSpeed,  at most size * maxStretch.
+// It reads the current size and velocity: add it after Size Over Life, Gravity and Drag.
+class SizeOverVelocityModule final : public UpdateModule
+{
+public:
+    // Seconds: the streak is as long as the path the particle covers in this time.
+    float lengthPerSpeed = 0.05f;
+    // The longest streak as a multiple of the width.
+    float maxStretch = 10.0f;
+
+    std::string_view GetTypeName() const override { return "Size Over Velocity"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+};
+
 } // namespace particles

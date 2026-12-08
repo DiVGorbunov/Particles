@@ -18,6 +18,7 @@ class IDevice;
 } // namespace rhi
 
 // Draws particles as camera-facing quads: one static quad, one instance per particle.
+// A quad is aligned with the particle's velocity and stretched along it by `stretch`.
 // Emitters submitted during a frame share one dynamic instance buffer; consecutive
 // emitters with the same blend mode are merged into one draw call.
 class ParticleRenderer
@@ -48,6 +49,10 @@ private:
         float y = 0.0f;
         float z = 0.0f;
         float size = 0.0f;
+        float vx = 0.0f; // world-space velocity
+        float vy = 0.0f;
+        float vz = 0.0f;
+        float stretch = 1.0f;
         uint32_t color = 0; // RGBA8
     };
 

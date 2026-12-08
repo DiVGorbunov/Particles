@@ -12,7 +12,8 @@ namespace particles {
 // sized to the capacity.
 //
 // "start" attributes are set by Initialize modules; size and color are the current values,
-// which "over life" modules derive from them.
+// which "over life" modules derive from them. `stretch` is the particle's length along its
+// velocity as a multiple of its size (1 = round sprite), set by SizeOverVelocityModule.
 struct ParticleData
 {
     uint32_t count = 0;
@@ -25,11 +26,13 @@ struct ParticleData
     std::vector<float> size;
     std::vector<Color> startColor;
     std::vector<Color> color;
+    std::vector<float> stretch;
 
     // Values a new particle gets before Initialize modules run.
     static constexpr float kDefaultLifetime = 1.0f;
     static constexpr float kDefaultSize = 0.05f;
     static constexpr Color kDefaultColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+    static constexpr float kDefaultStretch = 1.0f;
 
     uint32_t GetCapacity() const { return static_cast<uint32_t>(position.size()); }
 

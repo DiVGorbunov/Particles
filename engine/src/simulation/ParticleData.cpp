@@ -15,6 +15,7 @@ void ParticleData::SetCapacity(uint32_t capacity)
     size.resize(capacity);
     startColor.resize(capacity);
     color.resize(capacity);
+    stretch.resize(capacity);
 }
 
 uint32_t ParticleData::Add(uint32_t requested)
@@ -30,6 +31,7 @@ uint32_t ParticleData::Add(uint32_t requested)
         size[i] = kDefaultSize;
         startColor[i] = kDefaultColor;
         color[i] = kDefaultColor;
+        stretch[i] = kDefaultStretch;
     }
     count += added;
     return added;
@@ -48,6 +50,7 @@ void ParticleData::Remove(uint32_t index)
         size[index] = size[last];
         startColor[index] = startColor[last];
         color[index] = color[last];
+        stretch[index] = stretch[last];
     }
     --count;
 }

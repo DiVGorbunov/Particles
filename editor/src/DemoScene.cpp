@@ -39,6 +39,35 @@ std::shared_ptr<ParticleSystemAsset> CreateFountainAsset()
         { 0.5f, { 1.0f, 0.4f, 0.35f, 0.8f } },
         { 1.0f, { 0.35f, 0.3f, 1.0f, 0.0f } },
     };
+
+    // Fast, thin streaks stretched along their flight: hot sparks shooting out of the fountain.
+    EmitterAsset& streaks = asset->AddEmitter("Streaks");
+    streaks.maxParticles = 1000;
+    streaks.simulationSpace = SimulationSpace::World;
+    streaks.renderer.blendMode = BlendMode::Additive;
+
+    streaks.AddModule<SpawnRateModule>().rate = 120.0f;
+
+    auto& streakCone = streaks.AddModule<ConeShapeModule>();
+    streakCone.angleDegrees = 35.0f;
+    streakCone.radius = 0.02f;
+    streakCone.speed = { 2.5f, 4.0f };
+
+    streaks.AddModule<InitLifetimeModule>().lifetime = { 0.6f, 1.1f };
+    streaks.AddModule<InitSizeModule>().size = { 0.012f, 0.02f };
+
+    streaks.AddModule<GravityModule>().acceleration = { 0.0f, -4.0f, 0.0f };
+    streaks.AddModule<DragModule>().drag = 0.8f;
+    streaks.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 1.0f }, { 1.0f, 0.6f } };
+    streaks.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 0.95f, 0.7f, 1.0f } },
+        { 0.6f, { 1.0f, 0.6f, 0.2f, 1.0f } },
+        { 1.0f, { 1.0f, 0.3f, 0.1f, 0.0f } },
+    };
+    // Last: it reads the size and velocity the modules above produce.
+    auto& stretch = streaks.AddModule<SizeOverVelocityModule>();
+    stretch.lengthPerSpeed = 0.06f;
+    stretch.maxStretch = 12.0f;
     return asset;
 }
 

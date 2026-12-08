@@ -18,6 +18,7 @@ constexpr const char* kVertexShaderSource = "#version 300 es\n" PARTICLES_GLSL_F
 layout(location = 0) in vec2 aCorner;   // quad corner, -0.5..0.5
 layout(location = 1) in vec4 aInstance; // xyz: world position, w: size
 layout(location = 2) in vec4 aColor;
+layout(location = 3) in vec4 aVelocity; // xyz: world velocity, w: stretch (length / width)
 
 out vec2 vCorner;
 out vec4 vColor;
@@ -26,9 +27,21 @@ void main()
 {
     vCorner = aCorner;
     vColor = aColor;
-    // Billboard: expand the quad in view space, so it always faces the camera.
+
+    // Billboard expanded in view space, so it always faces the camera. Its X axis follows the
+    // velocity as seen on the view plane, and the quad is stretched along it.
     vec4 viewPosition = uView * vec4(aInstance.xyz, 1.0);
-    viewPosition.xy += aCorner * aInstance.w;
+    vec3 viewVelocity = mat3(uView) * aVelocity.xyz;
+    float speed = length(viewVelocity);
+    float planarSpeed = length(viewVelocity.xy);
+    vec2 axisX = planarSpeed > 1e-6 ? viewVelocity.xy / planarSpeed : vec2(1.0, 0.0);
+    vec2 axisY = vec2(-axisX.y, axisX.x);
+
+    // Flying towards or away from the camera foreshortens the streak.
+    float facing = speed > 1e-6 ? planarSpeed / speed : 0.0;
+    float stretch = 1.0 + (aVelocity.w - 1.0) * facing;
+
+    viewPosition.xy += (axisX * (aCorner.x * stretch) + axisY * aCorner.y) * aInstance.w;
     gl_Position = uProjection * viewPosition;
 }
 )";
@@ -120,6 +133,7 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
         { .location = 0, .format = rhi::Format::RG32Float, .bufferSlot = 0, .offset = 0 },
         { .location = 1, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, x) },
         { .location = 2, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 1, .offset = offsetof(InstanceData, color) },
+        { .location = 3, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, vx) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
         { .name = "FrameConstants", .slot = kFrameConstantsSlot },
@@ -205,13 +219,19 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
     for (uint32_t i = 0; i < particles.count; ++i)
     {
         Float3 position = particles.position[i];
+        Float3 velocity = particles.velocity[i];
         float size = particles.size[i];
         if (localSpace)
         {
             position = systemToWorld.TransformPoint(position);
+            velocity = systemToWorld.TransformVector(velocity);
             size *= systemScale;
         }
-        m_instanceData.push_back({ position.x, position.y, position.z, size, PackRGBA8(particles.color[i]) });
+        m_instanceData.push_back({
+            .x = position.x, .y = position.y, .z = position.z, .size = size,
+            .vx = velocity.x, .vy = velocity.y, .vz = velocity.z, .stretch = particles.stretch[i],
+            .color = PackRGBA8(particles.color[i]),
+        });
     }
 
     const BlendMode blendMode = emitter.GetAsset().renderer.blendMode;

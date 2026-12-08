@@ -139,4 +139,21 @@ void ColorOverLifeModule::Update(ParticleData& particles, const UpdateContext& /
     }
 }
 
+void SizeOverVelocityModule::Update(ParticleData& particles, const UpdateContext& /*context*/) const
+{
+    const float secondsOfPath = std::max(lengthPerSpeed, 0.0f);
+    const float longest = std::max(maxStretch, 1.0f);
+    for (uint32_t i = 0; i < particles.count; ++i)
+    {
+        const float size = particles.size[i];
+        if (size <= 0.0f)
+        {
+            particles.stretch[i] = 1.0f;
+            continue;
+        }
+        const float length = size + Length(particles.velocity[i]) * secondsOfPath;
+        particles.stretch[i] = std::min(length / size, longest);
+    }
+}
+
 } // namespace particles
