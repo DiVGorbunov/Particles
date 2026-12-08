@@ -4,9 +4,11 @@
 
 ## Текущее состояние
 
-- движок `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), RHI, рендерер и CPU-симуляция частиц;
+- движок `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), сцена, RHI, рендерер и CPU-симуляция частиц;
+- сцена из объектов с компонентами; система частиц — компонент `ParticleSystemComponent`;
+- модель эмиттера из модулей по стадиям Spawn / Initialize / Update, данные частиц в SoA, детерминированный RNG;
 - RHI с бэкендом **WebGL2**: буферы, шейдеры, пайплайны (PSO), render pass, command list, хэндлы;
-- демо: фонтан примерно из 1000 частиц, симуляция на CPU, отрисовка инстансингом с аддитивным смешиванием;
+- демо: фонтан искр (additive) и периодические вспышки над ним (alpha blend) — две системы, отрисовка инстансингом;
 - редактор `particles_editor` на Qt Widgets, собирается через Qt for WebAssembly и показывает статус движка;
 - бэкенд **DX12** пока не реализован: CMake явно сообщает об этом при конфигурации под Windows.
 
@@ -16,16 +18,44 @@
 editor/  (Qt)                engine/  (без Qt, статическая библиотека)
 ┌───────────────────┐        ┌────────────────────────────────────────────────┐
 │ main.cpp          │        │ core/Engine        Init / Tick / Shutdown      │
-│ EngineHost ───────┼───────►│   ├─ simulation/ParticleEmitter   (CPU)        │
-│  rAF / QTimer     │        │   └─ render/Renderer   проходы кадра           │
-│ MainWindow (UI)   │        │        └─ render/ParticleRenderer              │
-└───────────────────┘        │ rhi/  IDevice, ICommandList, хэндлы            │
+│ DemoScene ────────┼───────►│   ├─ scene/Scene                               │
+│ EngineHost ───────┼───────►│   │    └─ SceneObject (transform, иерархия)    │
+│  rAF / QTimer     │        │   │         └─ ParticleSystemComponent         │
+│ MainWindow (UI)   │        │   │              └─ simulation/ (CPU)          │
+└───────────────────┘        │   └─ render/Renderer   проходы кадра           │
+                             │        └─ render/ParticleRenderer              │
+                             │ rhi/  IDevice, ICommandList, хэндлы            │
                              │   ├─ rhi/webgl  WebGLDevice    ← сейчас        │
                              │   └─ rhi/dx12   DX12Device     ← далее         │
                              └────────────────────────────────────────────────┘
 ```
 
-Слои: **Engine → Renderer → RHI → бэкенд**. Выше RHI код не знает, какой графический API под ним.
+Слои: **Engine → Scene / Renderer → RHI → бэкенд**. Выше RHI код не знает, какой графический API под ним.
+
+### Сцена (`engine/include/particles/scene`)
+
+- **`Scene`** владеет объектами и обновляет их каждый тик.
+- **`SceneObject`** — имя, локальный `Transform` (позиция, кватернион, равномерный масштаб), родитель и дети, набор компонентов.
+- **`Component`** — поведение, прикреплённое к объекту. Система частиц — это компонент `ParticleSystemComponent`, а не наследник `SceneObject`: так к одному объекту можно добавить и частицы, и что-то ещё.
+
+### Симуляция частиц (`engine/include/particles/simulation`)
+
+- **Asset и instance разделены.** `ParticleSystemAsset` / `EmitterAsset` — описание (то, что редактирует редактор и что будет сохраняться в файл). `ParticleSystemInstance` / `EmitterInstance` — живое состояние: частицы, время, RNG. Один asset может проигрываться многими инстансами.
+- **Эмиттер — это набор модулей по стадиям:**
+
+  | Стадия | Что делает | Модули |
+  |---|---|---|
+  | Spawn | сколько частиц родить за кадр | `SpawnRate`, `SpawnBurst` |
+  | Initialize | стартовые значения новых частиц | `ConeShape`, `SphereShape`, `InitLifetime`, `InitSize`, `InitColor` |
+  | Update | изменение живых частиц | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife` |
+  | Render | как рисовать | `SpriteRendererDesc` (режим смешивания) |
+
+- **Модули без состояния:** только параметры, обрабатывают сразу диапазон частиц. Интегрирование `position += velocity * dt` делает эмиттер после всех Update-модулей.
+- **Данные частиц в SoA** (`ParticleData`): отдельный массив на каждый атрибут — удобно для SIMD и для будущего переноса на GPU.
+- **Параметры:** `FloatRange` (случайное значение между min и max), `FloatCurve` и `ColorGradient` (кусочно-линейные кривые по времени жизни).
+- **Детерминизм:** свой PCG32 (`Random`), сид задаётся на инстанс, у каждого эмиттера свой поток. Одинаковый сид — одинаковый результат на всех платформах.
+- **Пространство симуляции:** `World` — частицы остаются в мире, когда объект двигается; `Local` — двигаются вместе с объектом.
+- **Рендер:** `ParticleRenderer` собирает частицы всех эмиттеров в один инстанс-буфер и рисует их пачками по режиму смешивания.
 
 ### RHI (`engine/include/particles/rhi`)
 
@@ -48,11 +78,12 @@ editor/  (Qt)                engine/  (без Qt, статическая биб�
 CMakeLists.txt             корневой проект
 CMakePresets.json          пресеты web-debug / web-release
 cmake/                     выбор платформы и бэкенда, общие флаги
-engine/include/particles   публичный API: core/, rhi/
+engine/include/particles   публичный API: core/, rhi/, scene/, simulation/
 engine/src/rhi             реализации RHI (webgl/)
 engine/src/render          рендерер поверх RHI
-engine/src/simulation      симуляция частиц
-editor/src                 Qt-приложение
+engine/src/scene           сцена, объекты, компонент системы частиц
+engine/src/simulation      данные частиц, модули, инстансы систем
+editor/src                 Qt-приложение и демо-сцена
 editor/web/index.html      страница веб-сборки
 tools/                     bootstrap, сборка, локальный сервер
 ```

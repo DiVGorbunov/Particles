@@ -2,7 +2,8 @@
 
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
-#include "simulation/ParticleEmitter.h"
+#include "particles/scene/ParticleSystemComponent.h"
+#include "particles/scene/Scene.h"
 
 namespace particles {
 
@@ -26,12 +27,26 @@ void Renderer::Shutdown()
     m_particleRenderer.Shutdown();
 }
 
-void Renderer::RenderFrame(const ParticleEmitter& emitter, const Color& clearColor)
+RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
 {
+    // Collect: every emitter of every particle system, in scene order.
+    m_particleRenderer.BeginFrame();
+    for (const auto& object : scene.GetObjects())
+    {
+        if (const auto* particleSystem = object->GetComponent<ParticleSystemComponent>())
+        {
+            const Transform systemToWorld = object->GetWorldTransform();
+            for (const EmitterInstance& emitter : particleSystem->GetInstance().GetEmitters())
+            {
+                m_particleRenderer.Submit(emitter, systemToWorld);
+            }
+        }
+    }
+
     rhi::ICommandList* commands = m_device.BeginFrame();
     if (commands == nullptr)
     {
-        return;
+        return {};
     }
 
     commands->BeginRenderPass({
@@ -41,10 +56,12 @@ void Renderer::RenderFrame(const ParticleEmitter& emitter, const Color& clearCol
         .clearDepth = 1.0f,
         .debugName = "Main",
     });
-    m_particleRenderer.Draw(*commands, emitter.GetParticles());
+    m_particleRenderer.Draw(*commands);
     commands->EndRenderPass();
 
     m_device.EndFrame();
+
+    return { m_particleRenderer.GetParticleCount(), m_particleRenderer.GetDrawCallCount() };
 }
 
 } // namespace particles

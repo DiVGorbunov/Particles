@@ -1,9 +1,9 @@
 #include "render/ParticleRenderer.h"
 
-#include "particles/core/Log.h"
+#include "particles/core/Transform.h"
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
-#include "simulation/ParticleEmitter.h"
+#include "particles/simulation/ParticleSystemInstance.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -13,6 +13,7 @@ namespace particles {
 namespace {
 
 // GLSL ES 3.00 for the WebGL2 backend. With DX12 these become HLSL compiled for both backends.
+// No camera yet: an orthographic front view of the XY plane, 2 world units tall.
 constexpr const char* kVertexShaderSource = R"(#version 300 es
 layout(std140) uniform FrameConstants
 {
@@ -21,7 +22,7 @@ layout(std140) uniform FrameConstants
 };
 
 layout(location = 0) in vec2 aCorner;   // quad corner, -0.5..0.5
-layout(location = 1) in vec3 aInstance; // xy: particle position, z: size
+layout(location = 1) in vec4 aInstance; // xyz: world position, w: size
 layout(location = 2) in vec4 aColor;
 
 out vec2 vCorner;
@@ -31,7 +32,7 @@ void main()
 {
     vCorner = aCorner;
     vColor = aColor;
-    vec2 world = aInstance.xy + aCorner * aInstance.z;
+    vec2 world = aInstance.xy + aCorner * aInstance.w;
     gl_Position = vec4(world * uWorldToClip, 0.0, 1.0);
 }
 )";
@@ -68,6 +69,16 @@ constexpr float kQuadCorners[] = {
 constexpr uint16_t kQuadIndices[] = { 0, 1, 2, 0, 2, 3 };
 
 constexpr uint32_t kInitialInstanceCapacity = 1024;
+
+constexpr rhi::BlendState ToBlendState(BlendMode mode)
+{
+    switch (mode)
+    {
+    case BlendMode::Additive:   return rhi::BlendState::Additive();
+    case BlendMode::AlphaBlend: return rhi::BlendState::AlphaBlend();
+    }
+    return rhi::BlendState::Additive();
+}
 
 } // namespace
 
@@ -124,7 +135,7 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
     };
     constexpr rhi::VertexAttribute vertexAttributes[] = {
         { .location = 0, .format = rhi::Format::RG32Float, .bufferSlot = 0, .offset = 0 },
-        { .location = 1, .format = rhi::Format::RGB32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, x) },
+        { .location = 1, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, x) },
         { .location = 2, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 1, .offset = offsetof(InstanceData, color) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
@@ -141,16 +152,21 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
     // Typical particle setup: test against the scene depth, but never write it.
     pipeline.depthStencil = { .depthTestEnable = true, .depthWriteEnable = false,
                               .depthCompare = rhi::CompareOp::LessEqual };
-    pipeline.blend = rhi::BlendState::Additive();
     pipeline.colorFormat = device.GetSwapchainColorFormat();
     pipeline.depthFormat = device.GetSwapchainDepthFormat();
-    pipeline.debugName = "ParticlesAdditive";
 
-    m_pipeline = device.CreatePipeline(pipeline);
-    if (!m_pipeline)
+    // One pipeline per blend mode; everything else is shared.
+    for (const BlendMode mode : { BlendMode::Additive, BlendMode::AlphaBlend })
     {
-        Shutdown();
-        return false;
+        pipeline.blend = ToBlendState(mode);
+        pipeline.debugName = mode == BlendMode::Additive ? "ParticlesAdditive" : "ParticlesAlphaBlend";
+        rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)];
+        handle = device.CreatePipeline(pipeline);
+        if (!handle)
+        {
+            Shutdown();
+            return false;
+        }
     }
     return true;
 }
@@ -162,7 +178,11 @@ void ParticleRenderer::Shutdown()
         return;
     }
 
-    m_device->Destroy(m_pipeline);
+    for (rhi::PipelineHandle& pipeline : m_pipelines)
+    {
+        m_device->Destroy(pipeline);
+        pipeline = {};
+    }
     m_device->Destroy(m_vertexShader);
     m_device->Destroy(m_pixelShader);
     m_device->Destroy(m_instances);
@@ -170,7 +190,6 @@ void ParticleRenderer::Shutdown()
     m_device->Destroy(m_quadIndices);
     m_device->Destroy(m_quadVertices);
 
-    m_pipeline = {};
     m_vertexShader = {};
     m_pixelShader = {};
     m_instances = {};
@@ -179,28 +198,63 @@ void ParticleRenderer::Shutdown()
     m_quadVertices = {};
     m_instanceCapacity = 0;
     m_instanceData.clear();
+    m_batches.clear();
     m_device = nullptr;
 }
 
-void ParticleRenderer::Draw(rhi::ICommandList& commands, std::span<const Particle> particles)
+void ParticleRenderer::BeginFrame()
 {
-    if (particles.empty() || !m_pipeline)
-    {
-        return;
-    }
-
-    const auto count = static_cast<uint32_t>(particles.size());
-    if (!EnsureInstanceCapacity(count))
-    {
-        return;
-    }
-
     m_instanceData.clear();
-    for (const Particle& particle : particles)
+    m_batches.clear();
+}
+
+void ParticleRenderer::Submit(const EmitterInstance& emitter, const Transform& systemToWorld)
+{
+    const ParticleData& particles = emitter.GetParticles();
+    if (particles.count == 0)
     {
-        m_instanceData.push_back({ particle.position.x, particle.position.y, particle.size, PackRGBA8(particle.color) });
+        return;
     }
-    m_device->UpdateBuffer(m_instances, 0, m_instanceData.data(), count * sizeof(InstanceData));
+
+    // Local-space emitters simulate relative to their object; bring them into world space.
+    const bool localSpace = emitter.GetAsset().simulationSpace == SimulationSpace::Local;
+    const auto firstInstance = static_cast<uint32_t>(m_instanceData.size());
+    for (uint32_t i = 0; i < particles.count; ++i)
+    {
+        Float3 position = particles.position[i];
+        float size = particles.size[i];
+        if (localSpace)
+        {
+            position = systemToWorld.TransformPoint(position);
+            size *= systemToWorld.scale;
+        }
+        m_instanceData.push_back({ position.x, position.y, position.z, size, PackRGBA8(particles.color[i]) });
+    }
+
+    const BlendMode blendMode = emitter.GetAsset().renderer.blendMode;
+    if (!m_batches.empty() && m_batches.back().blendMode == blendMode)
+    {
+        m_batches.back().instanceCount += particles.count;
+    }
+    else
+    {
+        m_batches.push_back({ blendMode, firstInstance, particles.count });
+    }
+}
+
+void ParticleRenderer::Draw(rhi::ICommandList& commands)
+{
+    if (m_instanceData.empty() || m_device == nullptr)
+    {
+        return;
+    }
+
+    const auto instanceCount = static_cast<uint32_t>(m_instanceData.size());
+    if (!EnsureInstanceCapacity(instanceCount))
+    {
+        return;
+    }
+    m_device->UpdateBuffer(m_instances, 0, m_instanceData.data(), instanceCount * sizeof(InstanceData));
 
     // The viewport is 2 world units tall; keep the aspect ratio of the swapchain.
     const Extent2D extent = m_device->GetSwapchainExtent();
@@ -208,12 +262,17 @@ void ParticleRenderer::Draw(rhi::ICommandList& commands, std::span<const Particl
     const FrameConstants constants = { { 1.0f / aspect, 1.0f }, { 0.0f, 0.0f } };
     m_device->UpdateBuffer(m_frameConstants, 0, &constants, sizeof(constants));
 
-    commands.SetPipeline(m_pipeline);
     commands.SetVertexBuffer(0, m_quadVertices);
-    commands.SetVertexBuffer(1, m_instances);
     commands.SetIndexBuffer(m_quadIndices, rhi::IndexFormat::UInt16);
     commands.SetUniformBuffer(0, m_frameConstants, 0, sizeof(FrameConstants));
-    commands.DrawIndexed(6, count);
+
+    for (const Batch& batch : m_batches)
+    {
+        commands.SetPipeline(m_pipelines[static_cast<size_t>(batch.blendMode)]);
+        // No first-instance parameter in the RHI: offset the instance buffer instead.
+        commands.SetVertexBuffer(1, m_instances, batch.firstInstance * static_cast<uint32_t>(sizeof(InstanceData)));
+        commands.DrawIndexed(6, batch.instanceCount);
+    }
 }
 
 bool ParticleRenderer::EnsureInstanceCapacity(uint32_t count)
@@ -238,7 +297,6 @@ bool ParticleRenderer::EnsureInstanceCapacity(uint32_t count)
     m_device->Destroy(m_instances);
     m_instances = instances;
     m_instanceCapacity = capacity;
-    m_instanceData.reserve(capacity);
     return true;
 }
 

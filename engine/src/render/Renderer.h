@@ -3,16 +3,24 @@
 #include "particles/core/Math.h"
 #include "render/ParticleRenderer.h"
 
+#include <cstdint>
+
 namespace particles {
 
-class ParticleEmitter;
+class Scene;
 
 namespace rhi {
 class IDevice;
 }
 
-// Backend-agnostic frame renderer on top of the RHI: decides which passes run and
-// which sub-renderers draw in them. Today: one pass into the swapchain with particles.
+struct RenderStats
+{
+    uint32_t particleCount = 0;
+    uint32_t drawCalls = 0;
+};
+
+// Backend-agnostic frame renderer on top of the RHI: collects what the scene wants drawn
+// and decides which passes run. Today: one pass into the swapchain with particles.
 class Renderer
 {
 public:
@@ -25,7 +33,7 @@ public:
     bool Init();
     void Shutdown();
 
-    void RenderFrame(const ParticleEmitter& emitter, const Color& clearColor);
+    RenderStats RenderFrame(const Scene& scene, const Color& clearColor);
 
 private:
     rhi::IDevice& m_device;

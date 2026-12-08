@@ -73,7 +73,7 @@ void MainWindow::UpdateEngineStatus()
     const double fps = stats.frameTimeMs > 0.0f ? 1000.0 / stats.frameTimeMs : 0.0;
 
     m_engineStatus->setText(tr("Engine %1\nBackend: %2\nDevice: %3\nViewport: %4 x %5\n"
-                               "Frame: %6 (%7 FPS)\nParticles: %8")
+                               "Frame: %6 (%7 FPS)\nScene objects: %8\nParticles: %9\nDraw calls: %10")
                                 .arg(ToQString(particles::Engine::GetVersion()))
                                 .arg(ToQString(particles::rhi::ToString(device->GetBackend())))
                                 .arg(ToQString(device->GetDescription()))
@@ -81,5 +81,7 @@ void MainWindow::UpdateEngineStatus()
                                 .arg(extent.height)
                                 .arg(stats.frameIndex)
                                 .arg(fps, 0, 'f', 0)
-                                .arg(stats.particleCount));
+                                .arg(engine.GetScene().GetObjects().size())
+                                .arg(stats.particleCount)
+                                .arg(stats.drawCalls));
 }

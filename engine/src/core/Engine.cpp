@@ -4,7 +4,6 @@
 #include "particles/rhi/Device.h"
 #include "render/Renderer.h"
 #include "rhi/DeviceFactory.h"
-#include "simulation/ParticleEmitter.h"
 
 #include <algorithm>
 
@@ -55,7 +54,6 @@ bool Engine::Init(const EngineDesc& desc)
         return false;
     }
 
-    m_emitter = std::make_unique<ParticleEmitter>(EmitterSettings{});
     m_clearColor = desc.clearColor;
     m_stats = {};
     m_lastTickTime = Clock::now();
@@ -73,7 +71,6 @@ void Engine::Shutdown()
         m_renderer->Shutdown();
         m_renderer.reset();
     }
-    m_emitter.reset();
     if (m_device)
     {
         m_device->Shutdown();
@@ -97,13 +94,13 @@ void Engine::Tick()
     const Clock::time_point now = Clock::now();
     const float elapsed = std::chrono::duration<float>(now - m_lastTickTime).count();
     m_lastTickTime = now;
-    const float deltaSeconds = std::clamp(elapsed, 0.0f, kMaxDeltaSeconds);
 
-    m_emitter->Update(deltaSeconds);
-    m_renderer->RenderFrame(*m_emitter, m_clearColor);
+    m_scene.Update(std::clamp(elapsed, 0.0f, kMaxDeltaSeconds));
+    const RenderStats renderStats = m_renderer->RenderFrame(m_scene, m_clearColor);
 
     ++m_stats.frameIndex;
-    m_stats.particleCount = static_cast<uint32_t>(m_emitter->GetParticles().size());
+    m_stats.particleCount = renderStats.particleCount;
+    m_stats.drawCalls = renderStats.drawCalls;
     const float frameTimeMs = elapsed * 1000.0f;
     m_stats.frameTimeMs =
         m_stats.frameIndex == 1 ? frameTimeMs : Lerp(m_stats.frameTimeMs, frameTimeMs, 0.05f);

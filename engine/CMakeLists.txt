@@ -2,21 +2,34 @@
 # backend selected for this build. Has no Qt dependency, so it can later be reused by a
 # runtime player or tests.
 #
-#   include/particles/core   Engine, logging, math         (public)
-#   include/particles/rhi    render hardware interface     (public)
-#   src/rhi/<backend>        RHI implementations: webgl, later dx12
-#   src/render               frame renderer on top of the RHI
-#   src/simulation           particle simulation
+#   include/particles/core        Engine, logging, math, curves, random   (public)
+#   include/particles/scene       Scene, SceneObject, components          (public)
+#   include/particles/simulation  particle data, modules, assets, instances (public)
+#   include/particles/rhi         render hardware interface               (public)
+#   src/rhi/<backend>             RHI implementations: webgl, later dx12
+#   src/render                    frame renderer on top of the RHI
 
 add_library(particles_engine STATIC
+    include/particles/core/Curve.h
     include/particles/core/Engine.h
     include/particles/core/Log.h
     include/particles/core/Math.h
+    include/particles/core/Random.h
+    include/particles/core/Transform.h
     include/particles/rhi/CommandList.h
     include/particles/rhi/Descs.h
     include/particles/rhi/Device.h
     include/particles/rhi/Handle.h
     include/particles/rhi/Types.h
+    include/particles/scene/Component.h
+    include/particles/scene/ParticleSystemComponent.h
+    include/particles/scene/Scene.h
+    include/particles/scene/SceneObject.h
+    include/particles/simulation/EmitterModule.h
+    include/particles/simulation/Modules.h
+    include/particles/simulation/ParticleData.h
+    include/particles/simulation/ParticleSystemAsset.h
+    include/particles/simulation/ParticleSystemInstance.h
 
     src/core/Engine.cpp
     src/core/Log.cpp
@@ -30,8 +43,12 @@ add_library(particles_engine STATIC
     src/render/Renderer.cpp
     src/render/Renderer.h
 
-    src/simulation/ParticleEmitter.cpp
-    src/simulation/ParticleEmitter.h
+    src/scene/ParticleSystemComponent.cpp
+    src/scene/Scene.cpp
+
+    src/simulation/Modules.cpp
+    src/simulation/ParticleData.cpp
+    src/simulation/ParticleSystemInstance.cpp
 )
 add_library(Particles::Engine ALIAS particles_engine)
 

@@ -1,0 +1,86 @@
+#pragma once
+
+#include "particles/simulation/EmitterModule.h"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+namespace particles {
+
+enum class SimulationSpace : uint8_t
+{
+    Local, // particles move with the system's scene object
+    World, // particles stay where they were born when the object moves
+};
+
+enum class BlendMode : uint8_t
+{
+    Additive,   // order-independent, for fire, sparks, glow
+    AlphaBlend, // for smoke and dust; drawn in emitter order, not sorted yet
+};
+
+// Render stage of an emitter: how its particles are drawn.
+struct SpriteRendererDesc
+{
+    BlendMode blendMode = BlendMode::Additive;
+};
+
+// Description of one emitter: settings plus ordered module stacks per stage.
+// Runtime state lives in EmitterInstance.
+class EmitterAsset
+{
+public:
+    std::string name = "Emitter";
+    uint32_t maxParticles = 1000;
+    SimulationSpace simulationSpace = SimulationSpace::World;
+    SpriteRendererDesc renderer;
+
+    // Each stage runs its modules in list order.
+    std::vector<std::unique_ptr<SpawnModule>> spawnModules;
+    std::vector<std::unique_ptr<InitializeModule>> initializeModules;
+    std::vector<std::unique_ptr<UpdateModule>> updateModules;
+
+    // Appends a module to the stack of its stage and returns it for setting parameters.
+    template <typename T>
+    T& AddModule()
+    {
+        auto module = std::make_unique<T>();
+        T& result = *module;
+        if constexpr (std::is_base_of_v<SpawnModule, T>)
+        {
+            spawnModules.push_back(std::move(module));
+        }
+        else if constexpr (std::is_base_of_v<InitializeModule, T>)
+        {
+            initializeModules.push_back(std::move(module));
+        }
+        else
+        {
+            static_assert(std::is_base_of_v<UpdateModule, T>, "T must be a Spawn, Initialize or Update module");
+            updateModules.push_back(std::move(module));
+        }
+        return result;
+    }
+};
+
+// Description of a particle effect: a set of emitters simulated and drawn together.
+// Shared (read-only) by every ParticleSystemInstance that plays it. Instances must be
+// restarted after emitters are added or removed.
+class ParticleSystemAsset
+{
+public:
+    std::string name = "Particle System";
+    std::vector<std::unique_ptr<EmitterAsset>> emitters;
+
+    EmitterAsset& AddEmitter(std::string emitterName)
+    {
+        auto& emitter = emitters.emplace_back(std::make_unique<EmitterAsset>());
+        emitter->name = std::move(emitterName);
+        return *emitter;
+    }
+};
+
+} // namespace particles

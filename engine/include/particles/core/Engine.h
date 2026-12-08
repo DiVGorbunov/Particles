@@ -2,6 +2,7 @@
 
 #include "particles/core/Math.h"
 #include "particles/rhi/Types.h"
+#include "particles/scene/Scene.h"
 
 #include <chrono>
 #include <cstdint>
@@ -10,7 +11,6 @@
 
 namespace particles {
 
-class ParticleEmitter;
 class Renderer;
 
 namespace rhi {
@@ -28,6 +28,7 @@ struct EngineStats
 {
     uint64_t frameIndex = 0;
     uint32_t particleCount = 0;
+    uint32_t drawCalls = 0;
     float frameTimeMs = 0.0f; // smoothed time between ticks
 };
 
@@ -45,11 +46,15 @@ public:
     bool Init(const EngineDesc& desc);
     void Shutdown();
 
-    // Advances the simulation by the time since the previous tick and renders a frame.
+    // Advances the scene by the time since the previous tick and renders a frame.
     void Tick();
 
     bool IsInitialized() const { return m_initialized; }
     const EngineStats& GetStats() const { return m_stats; }
+
+    // The scene exists independently of the device and can be filled before Init.
+    Scene& GetScene() { return m_scene; }
+    const Scene& GetScene() const { return m_scene; }
 
     void SetClearColor(const Color& color) { m_clearColor = color; }
     const Color& GetClearColor() const { return m_clearColor; }
@@ -59,9 +64,9 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
 
+    Scene m_scene;
     std::unique_ptr<rhi::IDevice> m_device;
     std::unique_ptr<Renderer> m_renderer;
-    std::unique_ptr<ParticleEmitter> m_emitter;
 
     Color m_clearColor;
     EngineStats m_stats;

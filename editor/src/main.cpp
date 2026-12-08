@@ -1,3 +1,4 @@
+#include "DemoScene.h"
 #include "EngineHost.h"
 #include "MainWindow.h"
 
@@ -24,6 +25,7 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QStringLiteral("Particles Editor"));
 
     EngineHost engineHost;
+    CreateDemoScene(engineHost.GetEngine().GetScene());
 
     particles::EngineDesc engineDesc;
     engineDesc.surface = CreateViewportSurface();

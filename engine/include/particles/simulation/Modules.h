@@ -1,0 +1,137 @@
+#pragma once
+
+#include "particles/core/Curve.h"
+#include "particles/core/Math.h"
+#include "particles/simulation/EmitterModule.h"
+
+namespace particles {
+
+// ---------------------------------------------------------------------------------------------
+// Spawn
+// ---------------------------------------------------------------------------------------------
+
+// Continuous emission at a constant rate.
+class SpawnRateModule final : public SpawnModule
+{
+public:
+    float rate = 10.0f; // particles per second
+
+    std::string_view GetTypeName() const override { return "Spawn Rate"; }
+    uint32_t GetSpawnCount(const SpawnContext& context) const override;
+};
+
+// `count` particles at once at `time`, then every `interval` seconds (0 = only once).
+class SpawnBurstModule final : public SpawnModule
+{
+public:
+    float time = 0.0f;
+    uint32_t count = 10;
+    float interval = 0.0f;
+
+    std::string_view GetTypeName() const override { return "Spawn Burst"; }
+    uint32_t GetSpawnCount(const SpawnContext& context) const override;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Initialize
+// ---------------------------------------------------------------------------------------------
+
+// Starts particles on a disk of `radius` in the XZ plane and shoots them along +Y within
+// a cone of half-angle `angleDegrees`.
+class ConeShapeModule final : public InitializeModule
+{
+public:
+    float angleDegrees = 25.0f;
+    float radius = 0.0f;
+    FloatRange speed = { 1.0f, 1.0f };
+
+    std::string_view GetTypeName() const override { return "Cone Shape"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+};
+
+// Starts particles inside (or on the surface of) a sphere and shoots them outwards.
+class SphereShapeModule final : public InitializeModule
+{
+public:
+    float radius = 0.1f;
+    bool surfaceOnly = false;
+    FloatRange speed = { 1.0f, 1.0f };
+
+    std::string_view GetTypeName() const override { return "Sphere Shape"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+};
+
+class InitLifetimeModule final : public InitializeModule
+{
+public:
+    FloatRange lifetime = { 1.0f, 1.0f }; // seconds
+
+    std::string_view GetTypeName() const override { return "Initial Lifetime"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+};
+
+class InitSizeModule final : public InitializeModule
+{
+public:
+    FloatRange size = { 0.05f, 0.05f };
+
+    std::string_view GetTypeName() const override { return "Initial Size"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+};
+
+// A random color between colorA and colorB.
+class InitColorModule final : public InitializeModule
+{
+public:
+    Color colorA = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Color colorB = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    std::string_view GetTypeName() const override { return "Initial Color"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------------------------
+
+// Constant acceleration, in the emitter's simulation space.
+class GravityModule final : public UpdateModule
+{
+public:
+    Float3 acceleration = { 0.0f, -9.81f, 0.0f };
+
+    std::string_view GetTypeName() const override { return "Gravity"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+};
+
+// Exponential velocity damping: v *= exp(-drag * dt).
+class DragModule final : public UpdateModule
+{
+public:
+    float drag = 1.0f;
+
+    std::string_view GetTypeName() const override { return "Drag"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+};
+
+// size = startSize * curve(age / lifetime)
+class SizeOverLifeModule final : public UpdateModule
+{
+public:
+    FloatCurve curve = { { 0.0f, 1.0f }, { 1.0f, 1.0f } };
+
+    std::string_view GetTypeName() const override { return "Size Over Life"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+};
+
+// color = startColor * gradient(age / lifetime)
+class ColorOverLifeModule final : public UpdateModule
+{
+public:
+    ColorGradient gradient = { { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } }, { 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f } } };
+
+    std::string_view GetTypeName() const override { return "Color Over Life"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+};
+
+} // namespace particles

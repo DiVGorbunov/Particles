@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+namespace particles {
+
+class Random;
+struct ParticleData;
+
+// Emitter time before and after the current simulation step, in seconds.
+struct SpawnContext
+{
+    double previousTime = 0.0;
+    double time = 0.0;
+};
+
+struct UpdateContext
+{
+    float deltaTime = 0.0f;
+};
+
+// Base of all emitter modules. A module holds parameters only (public fields, edited by
+// the editor) and no per-instance state, so one asset can drive many running instances.
+// Modules work on whole particle ranges, not on single particles.
+class EmitterModule
+{
+public:
+    virtual ~EmitterModule() = default;
+
+    virtual std::string_view GetTypeName() const = 0;
+
+    bool IsEnabled() const { return m_enabled; }
+    void SetEnabled(bool enabled) { m_enabled = enabled; }
+
+private:
+    bool m_enabled = true;
+};
+
+// Spawn stage: how many particles are born during a step.
+class SpawnModule : public EmitterModule
+{
+public:
+    // Number of particles to spawn during [previousTime, time).
+    virtual uint32_t GetSpawnCount(const SpawnContext& context) const = 0;
+};
+
+// Initialize stage: initial attributes of newly spawned particles, in emitter space.
+class InitializeModule : public EmitterModule
+{
+public:
+    // Sets attributes of particles [first, first + count).
+    virtual void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const = 0;
+};
+
+// Update stage: runs every step for all alive particles. Modules change velocity and the
+// current attributes; the emitter integrates positions once after all of them.
+class UpdateModule : public EmitterModule
+{
+public:
+    virtual void Update(ParticleData& particles, const UpdateContext& context) const = 0;
+};
+
+} // namespace particles

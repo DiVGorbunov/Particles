@@ -1,27 +1,133 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <numbers>
 
 namespace particles {
 
-struct Float2
+inline constexpr float kPi = std::numbers::pi_v<float>;
+
+constexpr float DegreesToRadians(float degrees)
+{
+    return degrees * (kPi / 180.0f);
+}
+
+constexpr float Lerp(float a, float b, float t)
+{
+    return a + (b - a) * t;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Float3
+// ---------------------------------------------------------------------------------------------
+
+struct Float3
 {
     float x = 0.0f;
     float y = 0.0f;
+    float z = 0.0f;
 
-    constexpr Float2& operator+=(const Float2& other)
+    constexpr Float3& operator+=(const Float3& other)
     {
         x += other.x;
         y += other.y;
+        z += other.z;
         return *this;
     }
 
-    friend constexpr Float2 operator+(Float2 a, const Float2& b) { return a += b; }
-    friend constexpr Float2 operator-(const Float2& a, const Float2& b) { return { a.x - b.x, a.y - b.y }; }
-    friend constexpr Float2 operator*(const Float2& v, float s) { return { v.x * s, v.y * s }; }
-    friend constexpr Float2 operator*(float s, const Float2& v) { return v * s; }
+    constexpr Float3& operator-=(const Float3& other)
+    {
+        x -= other.x;
+        y -= other.y;
+        z -= other.z;
+        return *this;
+    }
+
+    constexpr Float3& operator*=(float scale)
+    {
+        x *= scale;
+        y *= scale;
+        z *= scale;
+        return *this;
+    }
+
+    friend constexpr Float3 operator+(Float3 a, const Float3& b) { return a += b; }
+    friend constexpr Float3 operator-(Float3 a, const Float3& b) { return a -= b; }
+    friend constexpr Float3 operator-(const Float3& v) { return { -v.x, -v.y, -v.z }; }
+    friend constexpr Float3 operator*(Float3 v, float scale) { return v *= scale; }
+    friend constexpr Float3 operator*(float scale, Float3 v) { return v *= scale; }
 };
+
+constexpr float Dot(const Float3& a, const Float3& b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+constexpr Float3 Cross(const Float3& a, const Float3& b)
+{
+    return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+}
+
+inline float Length(const Float3& v)
+{
+    return std::sqrt(Dot(v, v));
+}
+
+constexpr Float3 Lerp(const Float3& a, const Float3& b, float t)
+{
+    return { Lerp(a.x, b.x, t), Lerp(a.y, b.y, t), Lerp(a.z, b.z, t) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Quat: unit quaternion rotation
+// ---------------------------------------------------------------------------------------------
+
+struct Quat
+{
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float w = 1.0f;
+
+    // `axis` must be normalized.
+    static Quat FromAxisAngle(const Float3& axis, float radians)
+    {
+        const float s = std::sin(radians * 0.5f);
+        return { axis.x * s, axis.y * s, axis.z * s, std::cos(radians * 0.5f) };
+    }
+
+    // Rotates around X, then Y, then Z.
+    static Quat FromEulerDegrees(const Float3& degrees)
+    {
+        return FromAxisAngle({ 0.0f, 0.0f, 1.0f }, DegreesToRadians(degrees.z)) *
+               FromAxisAngle({ 0.0f, 1.0f, 0.0f }, DegreesToRadians(degrees.y)) *
+               FromAxisAngle({ 1.0f, 0.0f, 0.0f }, DegreesToRadians(degrees.x));
+    }
+
+    // a * b rotates by b first, then by a.
+    friend constexpr Quat operator*(const Quat& a, const Quat& b)
+    {
+        return {
+            a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+            a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+            a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+        };
+    }
+
+    constexpr Float3 Rotate(const Float3& v) const
+    {
+        const Float3 axis = { x, y, z };
+        const Float3 t = 2.0f * Cross(axis, v);
+        return v + w * t + Cross(axis, t);
+    }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Color, sizes, ranges
+// ---------------------------------------------------------------------------------------------
 
 struct Color
 {
@@ -29,20 +135,13 @@ struct Color
     float g = 0.0f;
     float b = 0.0f;
     float a = 1.0f;
+
+    // Component-wise product, e.g. a start color tinted by a gradient.
+    friend constexpr Color operator*(const Color& x, const Color& y)
+    {
+        return { x.r * y.r, x.g * y.g, x.b * y.b, x.a * y.a };
+    }
 };
-
-struct Extent2D
-{
-    uint32_t width = 0;
-    uint32_t height = 0;
-
-    friend bool operator==(const Extent2D&, const Extent2D&) = default;
-};
-
-constexpr float Lerp(float a, float b, float t)
-{
-    return a + (b - a) * t;
-}
 
 constexpr Color Lerp(const Color& a, const Color& b, float t)
 {
@@ -57,5 +156,32 @@ constexpr uint32_t PackRGBA8(const Color& color)
     };
     return toByte(color.r) | (toByte(color.g) << 8) | (toByte(color.b) << 16) | (toByte(color.a) << 24);
 }
+
+struct Extent2D
+{
+    uint32_t width = 0;
+    uint32_t height = 0;
+
+    friend bool operator==(const Extent2D&, const Extent2D&) = default;
+};
+
+// A value picked uniformly between min and max; a single value when both are equal.
+struct FloatRange
+{
+    float min = 0.0f;
+    float max = 0.0f;
+
+    constexpr FloatRange() = default;
+    constexpr FloatRange(float value)
+        : min(value)
+        , max(value)
+    {
+    }
+    constexpr FloatRange(float minValue, float maxValue)
+        : min(minValue)
+        , max(maxValue)
+    {
+    }
+};
 
 } // namespace particles
