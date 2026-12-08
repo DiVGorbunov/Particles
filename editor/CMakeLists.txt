@@ -1,0 +1,35 @@
+# particles_editor: Qt Widgets editor application.
+# On the web it is built with Qt for WebAssembly; the engine renders into a
+# separate <canvas> next to the Qt UI (see web/index.html).
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
+qt_standard_project_setup()
+
+qt_add_executable(particles_editor
+    src/main.cpp
+    src/EngineHost.cpp
+    src/EngineHost.h
+    src/MainWindow.cpp
+    src/MainWindow.h
+)
+
+target_link_libraries(particles_editor PRIVATE
+    Particles::Engine
+    Qt6::Widgets
+)
+particles_set_compile_options(particles_editor)
+
+set_target_properties(particles_editor PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PARTICLES_OUTPUT_DIR}"
+)
+
+if(EMSCRIPTEN)
+    # Names substituted into web/index.html: the generated JS file and the
+    # factory function it exports.
+    set(PARTICLES_EDITOR_APP_NAME "particles_editor")
+    set(PARTICLES_EDITOR_EXPORT_NAME "createParticlesEditor")
+    set_target_properties(particles_editor PROPERTIES QT_WASM_EXPORT_NAME "${PARTICLES_EDITOR_EXPORT_NAME}")
+
+    # Our page replaces Qt's full-screen default shell (particles_editor.html is still generated).
+    configure_file(web/index.html "${PARTICLES_OUTPUT_DIR}/index.html" @ONLY)
+endif()

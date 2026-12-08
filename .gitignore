@@ -1,0 +1,19 @@
+# Toolchain installed by tools/bootstrap.ps1
+/.deps/
+
+# Build output
+/build/
+/out/
+
+# Local CMake / IDE state
+CMakeUserPresets.json
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+__pycache__/
+aqtinstall.log

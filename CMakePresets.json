@@ -1,0 +1,39 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "web-base",
+      "hidden": true,
+      "description": "Qt for WebAssembly + Emscripten. Paths point to the toolchain installed by tools/bootstrap.ps1; keep the versions in sync with it.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "${sourceDir}/.deps/Qt/6.10.3/wasm_singlethread/lib/cmake/Qt6/qt.toolchain.cmake",
+      "environment": {
+        "EMSDK": "${sourceDir}/.deps/emsdk",
+        "EM_CONFIG": "${sourceDir}/.deps/emsdk/.emscripten"
+      },
+      "cacheVariables": {
+        "QT_HOST_PATH": "${sourceDir}/.deps/Qt/6.10.3/msvc2022_64",
+        "QT_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/.deps/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+        "PARTICLES_RENDER_BACKEND": "WebGL2"
+      }
+    },
+    {
+      "name": "web-debug",
+      "displayName": "Web (Debug)",
+      "inherits": "web-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "web-release",
+      "displayName": "Web (Release)",
+      "inherits": "web-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "web-debug", "configurePreset": "web-debug" },
+    { "name": "web-release", "configurePreset": "web-release" }
+  ]
+}
