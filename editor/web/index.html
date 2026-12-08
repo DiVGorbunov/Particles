@@ -63,6 +63,9 @@
   <script src="qtloader.js"></script>
   <script>
     (async () => {
+      // The right button rotates the camera: keep the browser's context menu off the viewport.
+      document.getElementById('viewport').addEventListener('contextmenu', (event) => event.preventDefault());
+
       const status = document.getElementById('status');
       const showStatus = (text) => {
         status.textContent = text;

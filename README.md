@@ -5,7 +5,9 @@
 ## Текущее состояние
 
 - движок `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), сцена, RHI, рендерер и CPU-симуляция частиц;
-- сцена из объектов с компонентами; система частиц — компонент `ParticleSystemComponent`;
+- сцена из объектов с компонентами; система частиц — компонент `ParticleSystemComponent`, камера — `CameraComponent`;
+- 3D-вид: перспективная камера, частицы-billboard'ы, опорная сетка на плоскости XZ;
+- навигация во viewport мышью: правая кнопка — вращение вокруг точки, левая — сдвиг вдоль осей камеры, колесо — приближение;
 - модель эмиттера из модулей по стадиям Spawn / Initialize / Update, данные частиц в SoA, детерминированный RNG;
 - RHI с бэкендом **WebGL2**: буферы, шейдеры, пайплайны (PSO), render pass, command list, хэндлы;
 - демо: фонтан искр (additive) и периодические вспышки над ним (alpha blend) — две системы, отрисовка инстансингом;
@@ -19,11 +21,13 @@ editor/  (Qt)                engine/  (без Qt, статическая биб�
 ┌───────────────────┐        ┌────────────────────────────────────────────────┐
 │ main.cpp          │        │ core/Engine        Init / Tick / Shutdown      │
 │ DemoScene ────────┼───────►│   ├─ scene/Scene                               │
-│ EngineHost ───────┼───────►│   │    └─ SceneObject (transform, иерархия)    │
-│  rAF / QTimer     │        │   │         └─ ParticleSystemComponent         │
-│ MainWindow (UI)   │        │   │              └─ simulation/ (CPU)          │
-└───────────────────┘        │   └─ render/Renderer   проходы кадра           │
-                             │        └─ render/ParticleRenderer              │
+│ ViewportInput     │        │   │    └─ SceneObject (transform, иерархия)    │
+│  └─ ViewportCamera│        │   │         ├─ ParticleSystemComponent         │
+│     Controller ───┼───────►│   │         │    └─ simulation/ (CPU)          │
+│ EngineHost ───────┼───────►│   │         └─ CameraComponent                 │
+│  rAF / QTimer     │        │   └─ render/Renderer   проходы кадра           │
+│ MainWindow (UI)   │        │        ├─ render/GridRenderer                  │
+└───────────────────┘        │        └─ render/ParticleRenderer              │
                              │ rhi/  IDevice, ICommandList, хэндлы            │
                              │   ├─ rhi/webgl  WebGLDevice    ← сейчас        │
                              │   └─ rhi/dx12   DX12Device     ← далее         │
@@ -37,6 +41,26 @@ editor/  (Qt)                engine/  (без Qt, статическая биб�
 - **`Scene`** владеет объектами и обновляет их каждый тик.
 - **`SceneObject`** — имя, локальный `Transform` (позиция, кватернион, равномерный масштаб), родитель и дети, набор компонентов.
 - **`Component`** — поведение, прикреплённое к объекту. Система частиц — это компонент `ParticleSystemComponent`, а не наследник `SceneObject`: так к одному объекту можно добавить и частицы, и что-то ещё.
+- **Место в сцене как матрица:** `Transform::ToMatrix()`, `SceneObject::GetLocalMatrix()` / `GetWorldMatrix()` (`Matrix4x4` в `core/Matrix.h`).
+- **`CameraComponent`** — камера в позиции и с поворотом своего объекта. Настройки проекции (`CameraProjection`): вертикальный FOV 60°, near 0.05, far 500; соотношение сторон берётся из viewport. `GetViewMatrix()` — обратная мировая матрица объекта, `GetProjectionMatrix()` — перспектива. Сцена рисуется из первой камеры (`Scene::FindCamera()`).
+
+### Соглашения о координатах
+
+- Мир правосторонний, **+Y вверх**; камера смотрит вдоль своей локальной **−Z**.
+- `Matrix4x4` — для векторов-столбцов (`v' = M * v`, `A * B` применяет сначала `B`), хранится по столбцам: так же, как `mat4` в GLSL и `float4x4` в HLSL по умолчанию, поэтому копируется в константы без транспонирования.
+- Диапазон глубины в clip space зависит от API: `[-1, 1]` в WebGL, `[0, 1]` в D3D12. Рендерер берёт его из `DeviceCaps::clipSpaceDepthZeroToOne` и строит проекцию под устройство.
+
+### Камера в редакторе
+
+`ViewportCameraController` (`editor/src`) двигает объект "Editor Camera" по орбите вокруг точки фокуса (pivot):
+
+| Ввод | Действие |
+|---|---|
+| правая кнопка + движение | вращение вокруг pivot: yaw вокруг мировой оси Y, pitch вокруг оси X камеры (ограничен ±89°) |
+| левая кнопка + движение | сдвиг камеры и pivot вдоль осей X и Y камеры: точка на глубине pivot идёт за курсором |
+| колесо | приближение / удаление от pivot |
+
+Стартовый вид и чувствительность — в `ViewportCameraController::View` и `Settings`. Мышь приходит из `ViewportInput`: в вебе это DOM-события `<canvas id="viewport">`. Drag начинается во viewport и продолжается по всей странице, пока кнопка не отпущена; контекстное меню над viewport отключено.
 
 ### Симуляция частиц (`engine/include/particles/simulation`)
 
@@ -55,7 +79,8 @@ editor/  (Qt)                engine/  (без Qt, статическая биб�
 - **Параметры:** `FloatRange` (случайное значение между min и max), `FloatCurve` и `ColorGradient` (кусочно-линейные кривые по времени жизни).
 - **Детерминизм:** свой PCG32 (`Random`), сид задаётся на инстанс, у каждого эмиттера свой поток. Одинаковый сид — одинаковый результат на всех платформах.
 - **Пространство симуляции:** `World` — частицы остаются в мире, когда объект двигается; `Local` — двигаются вместе с объектом.
-- **Рендер:** `ParticleRenderer` собирает частицы всех эмиттеров в один инстанс-буфер и рисует их пачками по режиму смешивания.
+- **Рендер:** `ParticleRenderer` собирает частицы всех эмиттеров в один инстанс-буфер и рисует их пачками по режиму смешивания. Квады разворачиваются к камере в вершинном шейдере (в view space).
+- **Кадр:** `Renderer` один раз за кадр пишет `FrameConstants` (view и projection) в uniform-буфер; его используют и сетка (`GridRenderer`), и частицы.
 
 ### RHI (`engine/include/particles/rhi`)
 
@@ -80,10 +105,10 @@ CMakePresets.json          пресеты web-debug / web-release
 cmake/                     выбор платформы и бэкенда, общие флаги
 engine/include/particles   публичный API: core/, rhi/, scene/, simulation/
 engine/src/rhi             реализации RHI (webgl/)
-engine/src/render          рендерер поверх RHI
-engine/src/scene           сцена, объекты, компонент системы частиц
+engine/src/render          рендерер поверх RHI: константы кадра, сетка, частицы
+engine/src/scene           сцена, объекты, компоненты системы частиц и камеры
 engine/src/simulation      данные частиц, модули, инстансы систем
-editor/src                 Qt-приложение и демо-сцена
+editor/src                 Qt-приложение, демо-сцена, камера редактора и ввод мыши
 editor/web/index.html      страница веб-сборки
 tools/                     bootstrap, сборка, локальный сервер
 ```

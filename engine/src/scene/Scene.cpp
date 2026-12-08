@@ -1,5 +1,7 @@
 #include "particles/scene/Scene.h"
 
+#include "particles/scene/CameraComponent.h"
+
 namespace particles {
 
 // ---------------------------------------------------------------------------------------------
@@ -56,6 +58,18 @@ void Scene::Update(float deltaTime)
     {
         object->Update(deltaTime);
     }
+}
+
+CameraComponent* Scene::FindCamera() const
+{
+    for (const auto& object : m_objects)
+    {
+        if (auto* camera = object->GetComponent<CameraComponent>())
+        {
+            return camera;
+        }
+    }
+    return nullptr;
 }
 
 } // namespace particles

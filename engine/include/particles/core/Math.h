@@ -123,6 +123,16 @@ struct Quat
         const Float3 t = 2.0f * Cross(axis, v);
         return v + w * t + Cross(axis, t);
     }
+
+    // The inverse rotation of a unit quaternion.
+    constexpr Quat Conjugate() const { return { -x, -y, -z, w }; }
+
+    // Removes the drift that accumulates when rotations are composed many times.
+    Quat Normalized() const
+    {
+        const float length = std::sqrt(x * x + y * y + z * z + w * w);
+        return length > 0.0f ? Quat{ x / length, y / length, z / length, w / length } : Quat{};
+    }
 };
 
 // ---------------------------------------------------------------------------------------------

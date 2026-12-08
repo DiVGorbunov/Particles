@@ -2,8 +2,8 @@
 # backend selected for this build. Has no Qt dependency, so it can later be reused by a
 # runtime player or tests.
 #
-#   include/particles/core        Engine, logging, math, curves, random   (public)
-#   include/particles/scene       Scene, SceneObject, components          (public)
+#   include/particles/core        Engine, logging, math, matrices, curves, random (public)
+#   include/particles/scene       Scene, SceneObject, components, camera  (public)
 #   include/particles/simulation  particle data, modules, assets, instances (public)
 #   include/particles/rhi         render hardware interface               (public)
 #   src/rhi/<backend>             RHI implementations: webgl, later dx12
@@ -14,6 +14,7 @@ add_library(particles_engine STATIC
     include/particles/core/Engine.h
     include/particles/core/Log.h
     include/particles/core/Math.h
+    include/particles/core/Matrix.h
     include/particles/core/Random.h
     include/particles/core/Transform.h
     include/particles/rhi/CommandList.h
@@ -21,6 +22,7 @@ add_library(particles_engine STATIC
     include/particles/rhi/Device.h
     include/particles/rhi/Handle.h
     include/particles/rhi/Types.h
+    include/particles/scene/CameraComponent.h
     include/particles/scene/Component.h
     include/particles/scene/ParticleSystemComponent.h
     include/particles/scene/Scene.h
@@ -38,11 +40,15 @@ add_library(particles_engine STATIC
     src/rhi/DeviceFactory.h
     src/rhi/HandlePool.h
 
+    src/render/FrameConstants.h
+    src/render/GridRenderer.cpp
+    src/render/GridRenderer.h
     src/render/ParticleRenderer.cpp
     src/render/ParticleRenderer.h
     src/render/Renderer.cpp
     src/render/Renderer.h
 
+    src/scene/CameraComponent.cpp
     src/scene/ParticleSystemComponent.cpp
     src/scene/Scene.cpp
 

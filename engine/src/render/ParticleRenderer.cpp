@@ -1,9 +1,10 @@
 #include "render/ParticleRenderer.h"
 
-#include "particles/core/Transform.h"
+#include "particles/core/Matrix.h"
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
 #include "particles/simulation/ParticleSystemInstance.h"
+#include "render/FrameConstants.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -13,14 +14,7 @@ namespace particles {
 namespace {
 
 // GLSL ES 3.00 for the WebGL2 backend. With DX12 these become HLSL compiled for both backends.
-// No camera yet: an orthographic front view of the XY plane, 2 world units tall.
-constexpr const char* kVertexShaderSource = R"(#version 300 es
-layout(std140) uniform FrameConstants
-{
-    vec2 uWorldToClip; // world units -> clip space scale
-    vec2 uPadding;
-};
-
+constexpr const char* kVertexShaderSource = "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS R"(
 layout(location = 0) in vec2 aCorner;   // quad corner, -0.5..0.5
 layout(location = 1) in vec4 aInstance; // xyz: world position, w: size
 layout(location = 2) in vec4 aColor;
@@ -32,8 +26,10 @@ void main()
 {
     vCorner = aCorner;
     vColor = aColor;
-    vec2 world = aInstance.xy + aCorner * aInstance.w;
-    gl_Position = vec4(world * uWorldToClip, 0.0, 1.0);
+    // Billboard: expand the quad in view space, so it always faces the camera.
+    vec4 viewPosition = uView * vec4(aInstance.xyz, 1.0);
+    viewPosition.xy += aCorner * aInstance.w;
+    gl_Position = uProjection * viewPosition;
 }
 )";
 
@@ -52,13 +48,6 @@ void main()
     outColor = vec4(vColor.rgb, vColor.a * falloff * falloff);
 }
 )";
-
-struct FrameConstants
-{
-    float worldToClip[2];
-    float padding[2];
-};
-static_assert(sizeof(FrameConstants) == 16, "must match the std140 layout of FrameConstants");
 
 constexpr float kQuadCorners[] = {
     -0.5f, -0.5f,
@@ -105,12 +94,6 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
         .initialData = kQuadIndices,
         .debugName = "ParticleQuadIndices",
     });
-    m_frameConstants = device.CreateBuffer({
-        .usage = rhi::BufferUsage::Uniform,
-        .memory = rhi::BufferMemory::Dynamic,
-        .size = sizeof(FrameConstants),
-        .debugName = "ParticleFrameConstants",
-    });
     m_vertexShader = device.CreateShader({
         .stage = rhi::ShaderStage::Vertex,
         .source = kVertexShaderSource,
@@ -122,7 +105,7 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
         .debugName = "ParticlePS",
     });
 
-    if (!m_quadVertices || !m_quadIndices || !m_frameConstants || !m_vertexShader || !m_pixelShader ||
+    if (!m_quadVertices || !m_quadIndices || !m_vertexShader || !m_pixelShader ||
         !EnsureInstanceCapacity(kInitialInstanceCapacity))
     {
         Shutdown();
@@ -139,7 +122,7 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
         { .location = 2, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 1, .offset = offsetof(InstanceData, color) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
-        { .name = "FrameConstants", .slot = 0 },
+        { .name = "FrameConstants", .slot = kFrameConstantsSlot },
     };
 
     rhi::PipelineDesc pipeline;
@@ -186,14 +169,12 @@ void ParticleRenderer::Shutdown()
     m_device->Destroy(m_vertexShader);
     m_device->Destroy(m_pixelShader);
     m_device->Destroy(m_instances);
-    m_device->Destroy(m_frameConstants);
     m_device->Destroy(m_quadIndices);
     m_device->Destroy(m_quadVertices);
 
     m_vertexShader = {};
     m_pixelShader = {};
     m_instances = {};
-    m_frameConstants = {};
     m_quadIndices = {};
     m_quadVertices = {};
     m_instanceCapacity = 0;
@@ -208,7 +189,7 @@ void ParticleRenderer::BeginFrame()
     m_batches.clear();
 }
 
-void ParticleRenderer::Submit(const EmitterInstance& emitter, const Transform& systemToWorld)
+void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld)
 {
     const ParticleData& particles = emitter.GetParticles();
     if (particles.count == 0)
@@ -217,7 +198,9 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Transform& s
     }
 
     // Local-space emitters simulate relative to their object; bring them into world space.
+    // Scene objects have a uniform scale, so the length of any axis is that scale.
     const bool localSpace = emitter.GetAsset().simulationSpace == SimulationSpace::Local;
+    const float systemScale = localSpace ? Length(systemToWorld.GetColumn(0)) : 1.0f;
     const auto firstInstance = static_cast<uint32_t>(m_instanceData.size());
     for (uint32_t i = 0; i < particles.count; ++i)
     {
@@ -226,7 +209,7 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Transform& s
         if (localSpace)
         {
             position = systemToWorld.TransformPoint(position);
-            size *= systemToWorld.scale;
+            size *= systemScale;
         }
         m_instanceData.push_back({ position.x, position.y, position.z, size, PackRGBA8(particles.color[i]) });
     }
@@ -242,7 +225,7 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Transform& s
     }
 }
 
-void ParticleRenderer::Draw(rhi::ICommandList& commands)
+void ParticleRenderer::Draw(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
 {
     if (m_instanceData.empty() || m_device == nullptr)
     {
@@ -256,15 +239,9 @@ void ParticleRenderer::Draw(rhi::ICommandList& commands)
     }
     m_device->UpdateBuffer(m_instances, 0, m_instanceData.data(), instanceCount * sizeof(InstanceData));
 
-    // The viewport is 2 world units tall; keep the aspect ratio of the swapchain.
-    const Extent2D extent = m_device->GetSwapchainExtent();
-    const float aspect = extent.height > 0 ? static_cast<float>(extent.width) / extent.height : 1.0f;
-    const FrameConstants constants = { { 1.0f / aspect, 1.0f }, { 0.0f, 0.0f } };
-    m_device->UpdateBuffer(m_frameConstants, 0, &constants, sizeof(constants));
-
     commands.SetVertexBuffer(0, m_quadVertices);
     commands.SetIndexBuffer(m_quadIndices, rhi::IndexFormat::UInt16);
-    commands.SetUniformBuffer(0, m_frameConstants, 0, sizeof(FrameConstants));
+    commands.SetUniformBuffer(kFrameConstantsSlot, frameConstants, 0, sizeof(FrameConstants));
 
     for (const Batch& batch : m_batches)
     {

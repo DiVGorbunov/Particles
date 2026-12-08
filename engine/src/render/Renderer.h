@@ -1,6 +1,8 @@
 #pragma once
 
 #include "particles/core/Math.h"
+#include "particles/rhi/Handle.h"
+#include "render/GridRenderer.h"
 #include "render/ParticleRenderer.h"
 
 #include <cstdint>
@@ -8,6 +10,7 @@
 namespace particles {
 
 class Scene;
+struct FrameConstants;
 
 namespace rhi {
 class IDevice;
@@ -20,7 +23,8 @@ struct RenderStats
 };
 
 // Backend-agnostic frame renderer on top of the RHI: collects what the scene wants drawn
-// and decides which passes run. Today: one pass into the swapchain with particles.
+// and decides which passes run. Today: one pass into the swapchain with the reference grid
+// and the particles, seen from the scene's camera.
 class Renderer
 {
 public:
@@ -36,7 +40,11 @@ public:
     RenderStats RenderFrame(const Scene& scene, const Color& clearColor);
 
 private:
+    FrameConstants ComputeFrameConstants(const Scene& scene) const;
+
     rhi::IDevice& m_device;
+    rhi::BufferHandle m_frameConstants;
+    GridRenderer m_gridRenderer;
     ParticleRenderer m_particleRenderer;
 };
 

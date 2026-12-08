@@ -13,6 +13,10 @@ qt_add_executable(particles_editor
     src/EngineHost.h
     src/MainWindow.cpp
     src/MainWindow.h
+    src/ViewportCameraController.cpp
+    src/ViewportCameraController.h
+    src/ViewportInput.cpp
+    src/ViewportInput.h
 )
 
 target_link_libraries(particles_editor PRIVATE

@@ -84,8 +84,8 @@ std::shared_ptr<ParticleSystemAsset> CreateBurstAsset()
 
 void CreateDemoScene(Scene& scene)
 {
+    // Stands on the reference grid at the world origin.
     SceneObject& fountain = scene.CreateObject("Fountain");
-    fountain.SetLocalTransform({ .position = { 0.0f, -0.85f, 0.0f } });
     fountain.AddComponent<ParticleSystemComponent>(CreateFountainAsset(), 1);
 
     // A child object: its world position follows the fountain.

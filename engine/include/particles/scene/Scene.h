@@ -9,6 +9,8 @@
 
 namespace particles {
 
+class CameraComponent;
+
 // Owns all scene objects. Objects are kept in creation order, so a parent is always
 // updated before its children.
 class Scene
@@ -27,6 +29,10 @@ public:
     void Update(float deltaTime);
 
     std::span<const std::unique_ptr<SceneObject>> GetObjects() const { return m_objects; }
+
+    // The camera the scene is rendered from: the first CameraComponent in creation order,
+    // or nullptr when the scene has none.
+    CameraComponent* FindCamera() const;
 
 private:
     std::vector<std::unique_ptr<SceneObject>> m_objects;

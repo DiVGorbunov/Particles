@@ -25,9 +25,16 @@ public:
     const std::string& GetName() const { return m_name; }
     void SetName(std::string name) { m_name = std::move(name); }
 
+    // Placement relative to the parent (or to the world for a root object).
     const Transform& GetLocalTransform() const { return m_localTransform; }
     void SetLocalTransform(const Transform& transform) { m_localTransform = transform; }
+
+    // Placement in the world: the parent chain applied to the local transform.
     Transform GetWorldTransform() const;
+
+    // The same placements as matrices (object space -> parent / world space).
+    Matrix4x4 GetLocalMatrix() const { return m_localTransform.ToMatrix(); }
+    Matrix4x4 GetWorldMatrix() const { return GetWorldTransform().ToMatrix(); }
 
     SceneObject* GetParent() const { return m_parent; }
     std::span<SceneObject* const> GetChildren() const { return m_children; }

@@ -3,6 +3,8 @@
 #include "EngineHost.h"
 
 #include <particles/rhi/Device.h>
+#include <particles/scene/CameraComponent.h>
+#include <particles/scene/SceneObject.h>
 
 #include <QLabel>
 #include <QTimer>
@@ -36,12 +38,16 @@ MainWindow::MainWindow(EngineHost& engineHost, QWidget* parent)
 
     auto* greeting = new QLabel(tr("Hello from Qt UI!"), central);
 
+    auto* controls = new QLabel(tr("Viewport: right drag - rotate, left drag - pan, wheel - zoom"), central);
+    controls->setWordWrap(true);
+
     m_engineStatus = new QLabel(central);
     m_engineStatus->setWordWrap(true);
     m_engineStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     layout->addWidget(title);
     layout->addWidget(greeting);
+    layout->addWidget(controls);
     layout->addSpacing(8);
     layout->addWidget(m_engineStatus);
     layout->addStretch(1);
@@ -72,8 +78,19 @@ void MainWindow::UpdateEngineStatus()
     const particles::Extent2D extent = device->GetSwapchainExtent();
     const double fps = stats.frameTimeMs > 0.0f ? 1000.0 / stats.frameTimeMs : 0.0;
 
+    QString camera = tr("none");
+    if (const particles::CameraComponent* cameraComponent = engine.GetScene().FindCamera())
+    {
+        const particles::Float3 position = cameraComponent->GetOwner().GetWorldTransform().position;
+        camera = QStringLiteral("(%1, %2, %3)")
+                     .arg(position.x, 0, 'f', 2)
+                     .arg(position.y, 0, 'f', 2)
+                     .arg(position.z, 0, 'f', 2);
+    }
+
     m_engineStatus->setText(tr("Engine %1\nBackend: %2\nDevice: %3\nViewport: %4 x %5\n"
-                               "Frame: %6 (%7 FPS)\nScene objects: %8\nParticles: %9\nDraw calls: %10")
+                               "Frame: %6 (%7 FPS)\nScene objects: %8\nCamera: %9\nParticles: %10\n"
+                               "Draw calls: %11")
                                 .arg(ToQString(particles::Engine::GetVersion()))
                                 .arg(ToQString(particles::rhi::ToString(device->GetBackend())))
                                 .arg(ToQString(device->GetDescription()))
@@ -82,6 +99,7 @@ void MainWindow::UpdateEngineStatus()
                                 .arg(stats.frameIndex)
                                 .arg(fps, 0, 'f', 0)
                                 .arg(engine.GetScene().GetObjects().size())
+                                .arg(camera)
                                 .arg(stats.particleCount)
                                 .arg(stats.drawCalls));
 }

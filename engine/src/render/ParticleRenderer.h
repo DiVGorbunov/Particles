@@ -10,7 +10,7 @@
 namespace particles {
 
 class EmitterInstance;
-struct Transform;
+struct Matrix4x4;
 
 namespace rhi {
 class ICommandList;
@@ -33,9 +33,10 @@ public:
     void Shutdown();
 
     // Per frame: BeginFrame, Submit every emitter, then Draw inside the render pass.
+    // `systemToWorld` is the world matrix of the particle system's scene object.
     void BeginFrame();
-    void Submit(const EmitterInstance& emitter, const Transform& systemToWorld);
-    void Draw(rhi::ICommandList& commands);
+    void Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld);
+    void Draw(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
 
     uint32_t GetParticleCount() const { return static_cast<uint32_t>(m_instanceData.size()); }
     uint32_t GetDrawCallCount() const { return static_cast<uint32_t>(m_batches.size()); }
@@ -66,7 +67,6 @@ private:
     rhi::BufferHandle m_quadVertices;
     rhi::BufferHandle m_quadIndices;
     rhi::BufferHandle m_instances;
-    rhi::BufferHandle m_frameConstants;
     rhi::ShaderHandle m_vertexShader;
     rhi::ShaderHandle m_pixelShader;
     std::array<rhi::PipelineHandle, kBlendModeCount> m_pipelines{}; // indexed by BlendMode
