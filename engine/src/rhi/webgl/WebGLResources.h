@@ -24,6 +24,21 @@ struct WebGLBuffer
     std::string debugName;
 };
 
+struct WebGLTexture
+{
+    GLuint id = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool mipmapped = false;
+    std::string debugName;
+};
+
+struct WebGLTextureBinding
+{
+    uint32_t slot = 0;
+    SamplerState sampler;
+};
+
 struct WebGLShader
 {
     GLuint id = 0;
@@ -40,6 +55,9 @@ struct WebGLPipeline
     std::array<VertexBufferLayout, kMaxVertexBuffers> vertexBuffers{};
     uint32_t usedVertexBuffers = 0;
     std::vector<VertexAttribute> attributes;
+
+    // Texture units the program samples; the unit equals the binding slot.
+    std::vector<WebGLTextureBinding> textures;
 
     RasterizerState rasterizer;
     DepthStencilState depthStencil;
@@ -135,6 +153,32 @@ constexpr GLenum ToGL(BlendOp op)
     case BlendOp::Max:             return GL_MAX;
     }
     return GL_FUNC_ADD;
+}
+
+constexpr GLenum ToGL(AddressMode mode)
+{
+    switch (mode)
+    {
+    case AddressMode::Clamp:  return GL_CLAMP_TO_EDGE;
+    case AddressMode::Repeat: return GL_REPEAT;
+    case AddressMode::Mirror: return GL_MIRRORED_REPEAT;
+    }
+    return GL_CLAMP_TO_EDGE;
+}
+
+// Minification filter; a texture without mips must not use a mipmap filter, or it samples black.
+constexpr GLenum ToGLMinFilter(Filter filter, bool mipmapped)
+{
+    if (filter == Filter::Nearest)
+    {
+        return mipmapped ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST;
+    }
+    return mipmapped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
+}
+
+constexpr GLenum ToGLMagFilter(Filter filter)
+{
+    return filter == Filter::Nearest ? GL_NEAREST : GL_LINEAR;
 }
 
 constexpr GLenum ToGL(IndexFormat format)

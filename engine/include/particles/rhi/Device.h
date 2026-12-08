@@ -39,6 +39,9 @@ public:
     virtual bool UpdateBuffer(BufferHandle buffer, uint32_t offset, const void* data, uint32_t size) = 0;
     virtual void Destroy(BufferHandle buffer) = 0;
 
+    virtual TextureHandle CreateTexture(const TextureDesc& desc) = 0;
+    virtual void Destroy(TextureHandle texture) = 0;
+
     // Shaders may be destroyed once the pipelines using them are created.
     virtual ShaderHandle CreateShader(const ShaderDesc& desc) = 0;
     virtual void Destroy(ShaderHandle shader) = 0;

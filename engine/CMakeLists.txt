@@ -12,6 +12,7 @@
 add_library(particles_engine STATIC
     include/particles/core/Curve.h
     include/particles/core/Engine.h
+    include/particles/core/Image.h
     include/particles/core/Log.h
     include/particles/core/Math.h
     include/particles/core/Matrix.h

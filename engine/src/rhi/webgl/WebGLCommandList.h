@@ -30,6 +30,7 @@ public:
     void SetVertexBuffer(uint32_t slot, BufferHandle buffer, uint32_t offset) override;
     void SetIndexBuffer(BufferHandle buffer, IndexFormat format, uint32_t offset) override;
     void SetUniformBuffer(uint32_t slot, BufferHandle buffer, uint32_t offset, uint32_t size) override;
+    void SetTexture(uint32_t slot, TextureHandle texture) override;
 
     void Draw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex) override;
     void DrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex) override;
@@ -45,6 +46,7 @@ private:
     const WebGLPipeline* PrepareDraw();
     void ApplyPipelineState(const WebGLPipeline& pipeline);
     bool ApplyVertexInput(const WebGLPipeline& pipeline);
+    bool ApplyTextures(const WebGLPipeline& pipeline);
 
     WebGLDevice& m_device;
 
@@ -54,6 +56,9 @@ private:
     std::array<VertexBufferBinding, kMaxVertexBuffers> m_vertexBuffers{};
     bool m_vertexInputDirty = true;
     uint32_t m_enabledAttributes = 0; // mirrors the GL enabled vertex attribute arrays
+
+    std::array<TextureHandle, kMaxTextures> m_textures{};
+    bool m_texturesDirty = true;
 
     BufferHandle m_indexBuffer;
     IndexFormat m_indexFormat = IndexFormat::UInt16;

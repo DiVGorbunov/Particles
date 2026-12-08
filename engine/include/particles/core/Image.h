@@ -1,0 +1,25 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace particles {
+
+// Decoded image in CPU memory: 8-bit RGBA, rows top to bottom, tightly packed.
+// The engine does not decode files; the host application loads images (the editor uses Qt)
+// and hands them over in this form. Renderers create GPU textures from it on first use.
+struct Image
+{
+    std::string name;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<uint8_t> pixels; // width * height * 4 bytes
+
+    bool IsValid() const
+    {
+        return width > 0 && height > 0 && pixels.size() == static_cast<size_t>(width) * height * 4;
+    }
+};
+
+} // namespace particles

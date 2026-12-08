@@ -11,6 +11,8 @@ qt_add_executable(particles_editor
     src/DemoScene.h
     src/EngineHost.cpp
     src/EngineHost.h
+    src/ImageLoader.cpp
+    src/ImageLoader.h
     src/MainWindow.cpp
     src/MainWindow.h
     src/ViewportCameraController.cpp
@@ -24,6 +26,14 @@ target_link_libraries(particles_editor PRIVATE
     Qt6::Widgets
 )
 particles_set_compile_options(particles_editor)
+
+# Demo assets compiled into the executable as Qt resources (":/textures/...").
+qt_add_resources(particles_editor "demo_assets"
+    PREFIX "/"
+    BASE assets
+    FILES
+        assets/textures/teal_burst_8x8.jpg
+)
 
 set_target_properties(particles_editor PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PARTICLES_OUTPUT_DIR}"

@@ -1,5 +1,7 @@
 #include "DemoScene.h"
 
+#include "ImageLoader.h"
+
 #include <particles/scene/ParticleSystemComponent.h>
 #include <particles/scene/Scene.h>
 #include <particles/simulation/Modules.h>
@@ -45,6 +47,7 @@ std::shared_ptr<ParticleSystemAsset> CreateFountainAsset()
     streaks.maxParticles = 1000;
     streaks.simulationSpace = SimulationSpace::World;
     streaks.renderer.blendMode = BlendMode::Additive;
+    streaks.renderer.alignment = SpriteAlignment::Velocity; // the streaks follow their flight
 
     streaks.AddModule<SpawnRateModule>().rate = 120.0f;
 
@@ -109,6 +112,37 @@ std::shared_ptr<ParticleSystemAsset> CreateBurstAsset()
     return asset;
 }
 
+// Slowly drifting bursts drawn with an 8x8 flipbook texture (128 px frames), each played
+// once at 32 frames per second: the 64 frames last exactly the particle's 2 s lifetime.
+std::shared_ptr<ParticleSystemAsset> CreateFlipbookAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Flipbook";
+
+    EmitterAsset& bursts = asset->AddEmitter("Teal Bursts");
+    bursts.maxParticles = 16;
+    bursts.simulationSpace = SimulationSpace::World;
+    bursts.renderer.blendMode = BlendMode::Additive; // the texture's black background adds nothing
+    bursts.renderer.texture = LoadImage(QStringLiteral(":/textures/teal_burst_8x8.jpg"));
+
+    SpriteAnimation& animation = bursts.renderer.animation;
+    animation.frameWidth = 128;
+    animation.frameHeight = 128;
+    animation.timing = SpriteAnimationTiming::FramesPerSecond;
+    animation.framesPerSecond = 32.0f;
+    animation.loop = false;
+
+    bursts.AddModule<SpawnRateModule>().rate = 2.5f;
+
+    auto& sphere = bursts.AddModule<SphereShapeModule>();
+    sphere.radius = 0.4f;
+    sphere.speed = { 0.05f, 0.15f };
+
+    bursts.AddModule<InitLifetimeModule>().lifetime = 2.0f;
+    bursts.AddModule<InitSizeModule>().size = { 0.7f, 1.0f };
+    return asset;
+}
+
 } // namespace
 
 void CreateDemoScene(Scene& scene)
@@ -121,4 +155,8 @@ void CreateDemoScene(Scene& scene)
     SceneObject& burst = scene.CreateObject("Burst", &fountain);
     burst.SetLocalTransform({ .position = { 0.0f, 1.25f, 0.0f } });
     burst.AddComponent<ParticleSystemComponent>(CreateBurstAsset(), 2);
+
+    SceneObject& flipbook = scene.CreateObject("Flipbook");
+    flipbook.SetLocalTransform({ .position = { -1.6f, 1.0f, 0.3f } });
+    flipbook.AddComponent<ParticleSystemComponent>(CreateFlipbookAsset(), 3);
 }

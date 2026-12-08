@@ -1,5 +1,6 @@
 #pragma once
 
+#include "particles/core/Image.h"
 #include "particles/simulation/EmitterModule.h"
 
 #include <cstdint>
@@ -22,10 +23,42 @@ enum class BlendMode : uint8_t
     AlphaBlend, // for smoke and dust; drawn in emitter order, not sorted yet
 };
 
+enum class SpriteAnimationTiming : uint8_t
+{
+    FramesPerSecond, // `framesPerSecond` frames per second of particle age
+    OverLifetime,    // the whole sequence `cycles` times over each particle's lifetime
+};
+
+// Flipbook: the sprite texture is a grid of equally sized frames, read left to right,
+// top to bottom, and each particle plays them as it ages.
+struct SpriteAnimation
+{
+    // Frame size in texture pixels; 0 uses the whole texture width / height (a single frame).
+    uint32_t frameWidth = 0;
+    uint32_t frameHeight = 0;
+    // Number of frames to play; 0 = every frame of the grid. Lets a sheet end with empty cells.
+    uint32_t frameCount = 0;
+
+    SpriteAnimationTiming timing = SpriteAnimationTiming::FramesPerSecond;
+    float framesPerSecond = 30.0f; // FramesPerSecond: playback speed
+    bool loop = true;              // FramesPerSecond: wrap around, or hold the last frame
+    float cycles = 1.0f;           // OverLifetime: how many times the sequence plays
+};
+
+enum class SpriteAlignment : uint8_t
+{
+    Camera,   // upright on screen
+    Velocity, // the sprite's X axis follows the velocity; needed for SizeOverVelocity streaks
+};
+
 // Render stage of an emitter: how its particles are drawn.
 struct SpriteRendererDesc
 {
     BlendMode blendMode = BlendMode::Additive;
+    SpriteAlignment alignment = SpriteAlignment::Camera;
+    // Sprite texture, multiplied by the particle color; nullptr draws a soft round dot.
+    std::shared_ptr<const Image> texture;
+    SpriteAnimation animation;
 };
 
 // Description of one emitter: settings plus ordered module stacks per stage.

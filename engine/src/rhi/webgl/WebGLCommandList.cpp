@@ -33,6 +33,8 @@ void WebGLCommandList::Reset()
     m_pipelineDirty = true;
     m_vertexBuffers = {};
     m_vertexInputDirty = true;
+    m_textures = {};
+    m_texturesDirty = true;
     m_indexBuffer = {};
     m_indexOffset = 0;
     m_inRenderPass = false;
@@ -104,6 +106,7 @@ void WebGLCommandList::SetPipeline(PipelineHandle pipeline)
         m_pipeline = pipeline;
         m_pipelineDirty = true;
         m_vertexInputDirty = true;
+        m_texturesDirty = true;
     }
 }
 
@@ -165,6 +168,17 @@ void WebGLCommandList::SetUniformBuffer(uint32_t slot, BufferHandle handle, uint
     }
     // Indexed uniform buffer bindings are context state, not VAO state: bind right away.
     glBindBufferRange(GL_UNIFORM_BUFFER, slot, buffer->id, offset, size);
+}
+
+void WebGLCommandList::SetTexture(uint32_t slot, TextureHandle texture)
+{
+    if (slot >= kMaxTextures)
+    {
+        LogError("WebGL2: texture slot {} is out of range", slot);
+        return;
+    }
+    m_textures[slot] = texture;
+    m_texturesDirty = true;
 }
 
 void WebGLCommandList::Draw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex)
@@ -234,7 +248,36 @@ const WebGLPipeline* WebGLCommandList::PrepareDraw()
         }
         m_vertexInputDirty = false;
     }
+    if (m_texturesDirty)
+    {
+        if (!ApplyTextures(*pipeline))
+        {
+            return nullptr;
+        }
+        m_texturesDirty = false;
+    }
     return pipeline;
+}
+
+bool WebGLCommandList::ApplyTextures(const WebGLPipeline& pipeline)
+{
+    // Texture units and their sampler objects are context state; only the units the
+    // pipeline samples are touched.
+    for (const WebGLTextureBinding& binding : pipeline.textures)
+    {
+        const WebGLTexture* texture = m_device.GetTexture(m_textures[binding.slot]);
+        if (texture == nullptr)
+        {
+            LogError("WebGL2: pipeline '{}' samples texture slot {}, which has no valid texture", pipeline.debugName,
+                     binding.slot);
+            return false;
+        }
+        glActiveTexture(GL_TEXTURE0 + binding.slot);
+        glBindTexture(GL_TEXTURE_2D, texture->id);
+        glBindSampler(binding.slot, m_device.GetSampler(binding.sampler, texture->mipmapped));
+    }
+    glActiveTexture(GL_TEXTURE0);
+    return true;
 }
 
 void WebGLCommandList::ApplyPipelineState(const WebGLPipeline& pipeline)

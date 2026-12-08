@@ -252,6 +252,72 @@ void WebGLDevice::Destroy(BufferHandle handle)
     }
 }
 
+TextureHandle WebGLDevice::CreateTexture(const TextureDesc& desc)
+{
+    if (desc.width == 0 || desc.height == 0 || desc.width > m_caps.maxTextureSize ||
+        desc.height > m_caps.maxTextureSize)
+    {
+        LogError("WebGL2: texture '{}' has an invalid size {}x{} (limit {})", desc.debugName, desc.width,
+                 desc.height, m_caps.maxTextureSize);
+        return {};
+    }
+    if (desc.format != Format::RGBA8Unorm || desc.initialData == nullptr)
+    {
+        LogError("WebGL2: texture '{}' needs RGBA8Unorm initial data", desc.debugName);
+        return {};
+    }
+    if (!MakeCurrent())
+    {
+        return {};
+    }
+
+    WebGLTexture texture;
+    texture.width = desc.width;
+    texture.height = desc.height;
+    texture.mipmapped = desc.generateMips;
+    texture.debugName = desc.debugName;
+
+    // Remember the binding of the unit we use, so recorded draws are not disturbed.
+    GLint previous = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+
+    glGenTextures(1, &texture.id);
+    glBindTexture(GL_TEXTURE_2D, texture.id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height), 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, desc.initialData);
+    if (desc.generateMips)
+    {
+        glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+
+    return m_textures.Add(std::move(texture));
+}
+
+void WebGLDevice::Destroy(TextureHandle handle)
+{
+    if (std::optional<WebGLTexture> texture = m_textures.Remove(handle); texture && MakeCurrent())
+    {
+        glDeleteTextures(1, &texture->id);
+    }
+}
+
+GLuint WebGLDevice::GetSampler(const SamplerState& state, bool mipmapped)
+{
+    GLuint& sampler =
+        m_samplers[static_cast<size_t>(state.filter)][static_cast<size_t>(state.address)][mipmapped ? 1 : 0];
+    if (sampler == 0)
+    {
+        glGenSamplers(1, &sampler);
+        glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(ToGLMinFilter(state.filter, mipmapped)));
+        glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(ToGLMagFilter(state.filter)));
+        glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, static_cast<GLint>(ToGL(state.address)));
+        glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, static_cast<GLint>(ToGL(state.address)));
+    }
+    return sampler;
+}
+
 ShaderHandle WebGLDevice::CreateShader(const ShaderDesc& desc)
 {
     if (desc.source.empty())
@@ -345,6 +411,32 @@ PipelineHandle WebGLDevice::CreatePipeline(const PipelineDesc& desc)
         }
         glUniformBlockBinding(program, blockIndex, binding.slot);
     }
+
+    // Likewise no layout(binding) for samplers: point each sampler2D at the unit of its slot.
+    // Setting a uniform needs the program bound; restore the previous one afterwards.
+    GLint previousProgram = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &previousProgram);
+    glUseProgram(program);
+    for (const TextureBinding& binding : desc.textures)
+    {
+        if (binding.slot >= kMaxTextures)
+        {
+            LogError("WebGL2: pipeline '{}': texture slot {} is out of range", desc.debugName, binding.slot);
+            glUseProgram(static_cast<GLuint>(previousProgram));
+            glDeleteProgram(program);
+            return {};
+        }
+        const std::string name(binding.name);
+        const GLint location = glGetUniformLocation(program, name.c_str());
+        if (location < 0)
+        {
+            LogWarning("WebGL2: pipeline '{}': sampler '{}' not found (unused?)", desc.debugName, name);
+            continue;
+        }
+        glUniform1i(location, static_cast<GLint>(binding.slot));
+        pipeline.textures.push_back({ binding.slot, binding.sampler });
+    }
+    glUseProgram(static_cast<GLuint>(previousProgram));
 
     pipeline.program = program;
     pipeline.topology = ToGL(desc.topology);
@@ -449,19 +541,38 @@ void WebGLDevice::SyncSwapchainSize()
 
 void WebGLDevice::ReleaseAllResources()
 {
-    const size_t leaked = m_buffers.Count() + m_shaders.Count() + m_pipelines.Count();
+    const size_t leaked = m_buffers.Count() + m_textures.Count() + m_shaders.Count() + m_pipelines.Count();
     if (leaked > 0)
     {
-        LogWarning("WebGL2: releasing {} resources still alive at shutdown ({} buffers, {} shaders, {} pipelines)",
-                   leaked, m_buffers.Count(), m_shaders.Count(), m_pipelines.Count());
+        LogWarning("WebGL2: releasing {} resources still alive at shutdown ({} buffers, {} textures, {} shaders, "
+                   "{} pipelines)",
+                   leaked, m_buffers.Count(), m_textures.Count(), m_shaders.Count(), m_pipelines.Count());
     }
 
     m_buffers.ForEach([](WebGLBuffer& buffer) { glDeleteBuffers(1, &buffer.id); });
+    m_textures.ForEach([](WebGLTexture& texture) { glDeleteTextures(1, &texture.id); });
     m_shaders.ForEach([](WebGLShader& shader) { glDeleteShader(shader.id); });
     m_pipelines.ForEach([](WebGLPipeline& pipeline) { glDeleteProgram(pipeline.program); });
     m_buffers.Clear();
+    m_textures.Clear();
     m_shaders.Clear();
     m_pipelines.Clear();
+
+    // Samplers are device-owned, not handle resources: no leak to report.
+    for (auto& byAddress : m_samplers)
+    {
+        for (auto& byMips : byAddress)
+        {
+            for (GLuint& sampler : byMips)
+            {
+                if (sampler != 0)
+                {
+                    glDeleteSamplers(1, &sampler);
+                    sampler = 0;
+                }
+            }
+        }
+    }
 }
 
 } // namespace particles::rhi

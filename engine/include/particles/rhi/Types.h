@@ -71,6 +71,7 @@ struct DeviceCaps
 inline constexpr uint32_t kMaxVertexBuffers = 8;
 inline constexpr uint32_t kMaxVertexAttributes = 16;
 inline constexpr uint32_t kMaxUniformBuffers = 8;
+inline constexpr uint32_t kMaxTextures = 8;
 
 // ---------------------------------------------------------------------------------------------
 // Formats
@@ -118,6 +119,20 @@ enum class ShaderStage : uint8_t
 {
     Vertex,
     Pixel,
+};
+
+// Texture sampling. With Linear, mipmapped textures are filtered trilinearly.
+enum class Filter : uint8_t
+{
+    Nearest,
+    Linear,
+};
+
+enum class AddressMode : uint8_t
+{
+    Clamp,
+    Repeat,
+    Mirror,
 };
 
 // ---------------------------------------------------------------------------------------------
