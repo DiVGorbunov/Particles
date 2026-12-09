@@ -16,6 +16,10 @@ struct Image
     uint32_t height = 0;
     std::vector<uint8_t> pixels; // width * height * 4 bytes
 
+    // The encoded file (PNG, JPEG, ...) the pixels were decoded from, kept so assets can be
+    // saved with the original file; empty for images made in memory.
+    std::vector<uint8_t> sourceFile;
+
     bool IsValid() const
     {
         return width > 0 && height > 0 && pixels.size() == static_cast<size_t>(width) * height * 4;

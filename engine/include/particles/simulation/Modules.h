@@ -171,12 +171,17 @@ public:
 
 struct ModuleType
 {
-    std::string_view name; // same as GetTypeName() of its modules
+    std::string_view id;   // stable name used in saved files
+    std::string_view name; // same as GetTypeName() of its modules, shown in the editor
     ModuleStage stage = ModuleStage::Update;
     std::unique_ptr<EmitterModule> (*create)() = nullptr;
 };
 
 // All module types, grouped by stage in stage order.
 std::span<const ModuleType> GetModuleTypes();
+
+// The type with this id, or of this module; nullptr if there is none.
+const ModuleType* FindModuleType(std::string_view id);
+const ModuleType* FindModuleType(const EmitterModule& module);
 
 } // namespace particles

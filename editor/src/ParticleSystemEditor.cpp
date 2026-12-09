@@ -1,20 +1,26 @@
 #include "ParticleSystemEditor.h"
 
+#include "ImageLoader.h"
 #include "ParameterTable.h"
 
 #include <particles/scene/ParticleSystemComponent.h>
+#include <particles/scene/Scene.h>
 #include <particles/scene/SceneObject.h>
 #include <particles/simulation/Modules.h>
+#include <particles/simulation/ParticleSystemXml.h>
 
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QtDebug>
 
 using namespace particles;
 
@@ -94,9 +100,10 @@ void FillDefaultEmitter(EmitterAsset& emitter)
 
 } // namespace
 
-ParticleSystemEditor::ParticleSystemEditor(std::vector<EditableParticleSystem> systems, QWidget* parent)
+ParticleSystemEditor::ParticleSystemEditor(Scene& scene, std::vector<EditableParticleSystem> systems, QWidget* parent)
     : QWidget(parent)
-    , m_systems(std::move(systems))
+    , m_scene(scene)
+    , m_systems(std::make_move_iterator(systems.begin()), std::make_move_iterator(systems.end()))
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -121,6 +128,18 @@ ParticleSystemEditor::ParticleSystemEditor(std::vector<EditableParticleSystem> s
     connect(m_addModuleButton, &QPushButton::clicked, this, &ParticleSystemEditor::ShowAddModuleMenu);
     connect(m_removeButton, &QPushButton::clicked, this, &ParticleSystemEditor::RemoveSelected);
     connect(m_restartButton, &QPushButton::clicked, this, &ParticleSystemEditor::RestartSelected);
+
+    // Files.
+    auto* fileButtons = new QHBoxLayout();
+    fileButtons->setSpacing(4);
+    m_importButton = new QPushButton(tr("Import..."), this);
+    m_importButton->setToolTip(tr("Add a particle system from an XML file to the scene"));
+    m_exportButton = new QPushButton(tr("Export..."), this);
+    m_exportButton->setToolTip(tr("Save the selected particle system as an XML file"));
+    fileButtons->addWidget(m_importButton);
+    fileButtons->addWidget(m_exportButton);
+    connect(m_importButton, &QPushButton::clicked, this, &ParticleSystemEditor::ImportSystem);
+    connect(m_exportButton, &QPushButton::clicked, this, &ParticleSystemEditor::ExportSelected);
 
     // Tree above, properties below.
     auto* splitter = new QSplitter(Qt::Vertical, this);
@@ -153,6 +172,7 @@ ParticleSystemEditor::ParticleSystemEditor(std::vector<EditableParticleSystem> s
     splitter->setStretchFactor(0, 2);
     splitter->setStretchFactor(1, 3);
 
+    layout->addLayout(fileButtons);
     layout->addLayout(buttons);
     layout->addWidget(splitter, 1);
 
@@ -299,9 +319,9 @@ void ParticleSystemEditor::OnSelectionChanged()
         EditableParticleSystem* system = node->system;
         m_propertiesTitle->setText(tr("Particle system '%1'").arg(ToQString(system->name)));
         m_table->Show([system](ParameterVisitor& visitor) {
-            visitor.Text("Object name", system->name);
-            visitor.Vector("Position", system->position, { -50.0f, 50.0f, 0.05f });
-            visitor.Vector("Rotation (degrees)", system->rotationDegrees, { -360.0f, 360.0f, 1.0f });
+            visitor.Text({ "name", "Name" }, system->name);
+            visitor.Vector({ "position", "Position" }, system->position, { -50.0f, 50.0f, 0.05f });
+            visitor.Vector({ "rotation", "Rotation (degrees)" }, system->rotationDegrees, { -360.0f, 360.0f, 1.0f });
         });
         break;
     }
@@ -382,6 +402,7 @@ void ParticleSystemEditor::UpdateButtons()
     m_addModuleButton->setEnabled(hasEmitter);
     m_removeButton->setEnabled(node && (node->kind == NodeKind::Emitter || node->kind == NodeKind::Module));
     m_restartButton->setEnabled(node != nullptr);
+    m_exportButton->setEnabled(node != nullptr);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -502,6 +523,112 @@ void ParticleSystemEditor::ApplyPlacement(EditableParticleSystem& system)
     transform.rotation = Quat::FromEulerDegrees(system.rotationDegrees);
     system.object->SetLocalTransform(transform);
     system.object->SetName(system.name);
+    system.asset->name = system.name; // the name saved with the asset
+}
+
+// ---------------------------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------------------------
+
+void ParticleSystemEditor::ImportSystem()
+{
+    // The browser's (web) or the system's (desktop) file picker; the contents arrive later.
+    QFileDialog::getOpenFileContent(
+        tr("Particle systems (*.xml);;All files (*)"),
+        [this, guard = QPointer<ParticleSystemEditor>(this)](const QString& fileName, const QByteArray& content) {
+            if (guard.isNull() || fileName.isEmpty())
+            {
+                return; // cancelled
+            }
+
+            // Embedded image files are decoded with Qt, like textures picked in the table.
+            const ImageDecoder decodeImage = [](std::string_view name, std::span<const uint8_t> data) {
+                const QByteArray bytes(reinterpret_cast<const char*>(data.data()), static_cast<qsizetype>(data.size()));
+                return LoadImageFromData(bytes, QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
+            };
+            ParticleSystemLoadResult result =
+                LoadParticleSystemXml(std::string_view(content.constData(), static_cast<size_t>(content.size())),
+                                      decodeImage);
+            if (!result.asset)
+            {
+                Report(tr("Cannot import '%1': %2").arg(fileName, QString::fromStdString(result.error)));
+                return;
+            }
+
+            for (const std::string& warning : result.warnings)
+            {
+                qWarning().noquote() << "Import" << fileName << ":" << QString::fromStdString(warning);
+            }
+            const QString name = ToQString(result.asset->name);
+            const qsizetype emitters = static_cast<qsizetype>(result.asset->emitters.size());
+            AddImportedSystem(std::move(result.asset));
+
+            QString message = tr("Imported '%1' from %2: %n emitter(s)", nullptr, static_cast<int>(emitters))
+                                  .arg(name, fileName);
+            if (!result.warnings.empty())
+            {
+                message += tr(", %n warning(s) (see the console). First: %1", nullptr,
+                              static_cast<int>(result.warnings.size()))
+                               .arg(QString::fromStdString(result.warnings.front()));
+            }
+            Report(message);
+        },
+        this);
+}
+
+void ParticleSystemEditor::AddImportedSystem(std::shared_ptr<ParticleSystemAsset> asset)
+{
+    // Imported systems go into a second row in front of the demo row, four per row.
+    const int slot = m_importCount++;
+    const Float3 position = { -3.75f + 2.5f * static_cast<float>(slot % 4), 0.0f,
+                              2.5f + 2.5f * static_cast<float>(slot / 4) };
+
+    if (asset->name.empty())
+    {
+        asset->name = "Imported";
+    }
+    SceneObject& object = m_scene.CreateObject(asset->name);
+    object.SetLocalTransform({ .position = position });
+
+    EditableParticleSystem& system = m_systems.emplace_back();
+    system.object = &object;
+    system.component =
+        &object.AddComponent<ParticleSystemComponent>(asset, static_cast<uint64_t>(100 + m_systems.size()));
+    system.asset = std::move(asset);
+    system.name = system.asset->name;
+    system.position = position;
+
+    const Node select{ NodeKind::System, &system };
+    RebuildTree(&select);
+}
+
+void ParticleSystemEditor::ExportSelected()
+{
+    const Node* node = GetSelectedNode();
+    if (!node)
+    {
+        return;
+    }
+    const EditableParticleSystem& system = *node->system;
+    const std::string xml = SaveParticleSystemXml(*system.asset);
+
+    // A file name from the system name: letters, digits, '-' and '_' only.
+    QString fileName;
+    for (const QChar c : ToQString(system.asset->name))
+    {
+        fileName += c.isLetterOrNumber() || c == u'-' || c == u'_' ? c : QChar(u'_');
+    }
+    if (fileName.isEmpty())
+    {
+        fileName = QStringLiteral("particle_system");
+    }
+    fileName += QStringLiteral(".xml");
+
+    // Web: the browser saves (or asks where to save) the file; desktop: a save dialog.
+    QFileDialog::saveFileContent(QByteArray(xml.data(), static_cast<qsizetype>(xml.size())), fileName, this);
+    Report(tr("Exported '%1' as %2 (%3 KB)")
+               .arg(ToQString(system.asset->name), fileName)
+               .arg((xml.size() + 1023) / 1024));
 }
 
 void ParticleSystemEditor::Report(const QString& message)

@@ -306,18 +306,18 @@ public:
     {
     }
 
-    void Float(std::string_view name, float& value, const FloatHint& hint) override
+    void Float(const ParameterName& name, float& value, const FloatHint& hint) override
     {
         AddRow(name, MakeFloatEditor(&m_table, value, hint, Notify()));
     }
 
-    void Range(std::string_view name, FloatRange& value, const FloatHint& hint) override
+    void Range(const ParameterName& name, FloatRange& value, const FloatHint& hint) override
     {
         AddRow(name, MakeSpinBoxRow(&m_table, { { QStringLiteral("min "), &value.min }, { QStringLiteral("max "), &value.max } },
                                     hint, Notify()));
     }
 
-    void Vector(std::string_view name, Float3& value, const FloatHint& hint) override
+    void Vector(const ParameterName& name, Float3& value, const FloatHint& hint) override
     {
         AddRow(name, MakeSpinBoxRow(&m_table,
                                     { { QStringLiteral("x "), &value.x }, { QStringLiteral("y "), &value.y },
@@ -325,7 +325,7 @@ public:
                                     hint, Notify()));
     }
 
-    void UInt(std::string_view name, uint32_t& value, uint32_t min, uint32_t max) override
+    void UInt(const ParameterName& name, uint32_t& value, uint32_t min, uint32_t max) override
     {
         auto* spin = new QSpinBox(&m_table);
         spin->setLocale(NumberLocale());
@@ -339,7 +339,7 @@ public:
         AddRow(name, spin);
     }
 
-    void Bool(std::string_view name, bool& value) override
+    void Bool(const ParameterName& name, bool& value) override
     {
         auto* check = new QCheckBox(&m_table);
         check->setChecked(value);
@@ -350,7 +350,7 @@ public:
         AddRow(name, check);
     }
 
-    void Text(std::string_view name, std::string& value) override
+    void Text(const ParameterName& name, std::string& value) override
     {
         auto* edit = new QLineEdit(QString::fromStdString(value), &m_table);
         QObject::connect(edit, &QLineEdit::editingFinished, edit, [edit, &value, changed = Notify()] {
@@ -364,12 +364,12 @@ public:
         AddRow(name, edit);
     }
 
-    void ColorValue(std::string_view name, Color& value) override
+    void ColorValue(const ParameterName& name, Color& value) override
     {
         AddRow(name, MakeColorButton(&m_table, value, Notify()));
     }
 
-    void Curve(std::string_view name, FloatCurve& value, const FloatHint& valueHint) override
+    void Curve(const ParameterName& name, FloatCurve& value, const FloatHint& valueHint) override
     {
         const auto makeValueEditor = [valueHint](QWidget* parent, float& keyValue, Changed changed) -> QWidget* {
             QDoubleSpinBox* spin = MakeSpinBox(parent, keyValue, valueHint, QStringLiteral("value "));
@@ -382,7 +382,7 @@ public:
         AddRow(name, new KeyListEditor<float>(&m_table, value, makeValueEditor, Notify(), ResizeRows()));
     }
 
-    void Gradient(std::string_view name, ColorGradient& value) override
+    void Gradient(const ParameterName& name, ColorGradient& value) override
     {
         const auto makeValueEditor = [](QWidget* parent, Color& keyValue, Changed changed) -> QWidget* {
             return MakeColorButton(parent, keyValue, std::move(changed));
@@ -390,7 +390,7 @@ public:
         AddRow(name, new KeyListEditor<Color>(&m_table, value, makeValueEditor, Notify(), ResizeRows()));
     }
 
-    void Texture(std::string_view name, std::shared_ptr<const Image>& value) override
+    void Texture(const ParameterName& name, std::shared_ptr<const Image>& value) override
     {
         QHBoxLayout* layout = nullptr;
         QWidget* row = MakeRow(&m_table, layout);
@@ -455,13 +455,13 @@ public:
         AddRow(name, row);
     }
 
-    void Choice(std::string_view name, std::span<const std::string_view> options, std::function<int()> get,
+    void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()> get,
                 std::function<void(int)> set) override
     {
         auto* combo = new QComboBox(&m_table);
-        for (const std::string_view option : options)
+        for (const ChoiceOption& option : options)
         {
-            combo->addItem(ToQString(option));
+            combo->addItem(ToQString(option.label));
         }
         combo->setCurrentIndex(get());
         QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [set, changed = Notify()](int index) {
@@ -487,11 +487,11 @@ private:
         return [table] { table->resizeRowsToContents(); };
     }
 
-    void AddRow(std::string_view name, QWidget* editor)
+    void AddRow(const ParameterName& name, QWidget* editor)
     {
         const int row = m_table.rowCount();
         m_table.insertRow(row);
-        auto* label = new QTableWidgetItem(ToQString(name));
+        auto* label = new QTableWidgetItem(ToQString(name.label));
         label->setFlags(Qt::ItemIsEnabled);
         label->setToolTip(label->text());
         m_table.setItem(row, 0, label);

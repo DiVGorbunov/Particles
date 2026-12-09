@@ -1,6 +1,7 @@
 #include "ImageLoader.h"
 
 #include <QBuffer>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QImageReader>
@@ -34,14 +35,13 @@ std::shared_ptr<particles::Image> ToEngineImage(const QImage& source, const QStr
 
 std::shared_ptr<particles::Image> LoadImage(const QString& path)
 {
-    QImageReader reader(path);
-    const QImage source = reader.read();
-    if (source.isNull())
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
     {
-        qWarning().noquote() << "Cannot load image" << path << ":" << reader.errorString();
+        qWarning().noquote() << "Cannot open image" << path << ":" << file.errorString();
         return nullptr;
     }
-    return ToEngineImage(source, QFileInfo(path).fileName());
+    return LoadImageFromData(file.readAll(), path);
 }
 
 std::shared_ptr<particles::Image> LoadImageFromData(const QByteArray& data, const QString& name)
@@ -55,5 +55,8 @@ std::shared_ptr<particles::Image> LoadImageFromData(const QByteArray& data, cons
         qWarning().noquote() << "Cannot decode image" << name << ":" << reader.errorString();
         return nullptr;
     }
-    return ToEngineImage(source, QFileInfo(name).fileName());
+    std::shared_ptr<particles::Image> image = ToEngineImage(source, QFileInfo(name).fileName());
+    // Kept so the image can be saved with the asset as the original file.
+    image->sourceFile.assign(data.begin(), data.end());
+    return image;
 }

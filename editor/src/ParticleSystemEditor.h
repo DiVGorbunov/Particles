@@ -4,6 +4,7 @@
 
 #include <QWidget>
 
+#include <deque>
 #include <vector>
 
 class ParameterTable;
@@ -15,13 +16,15 @@ class QTreeWidgetItem;
 namespace particles {
 class EmitterAsset;
 class EmitterModule;
+class Scene;
 } // namespace particles
 
 // Left-panel editor of the scene's particle systems:
 //   tree        system > emitter > Renderer and Spawn / Initialize / Update > modules
 //               (a module's check box enables or disables it);
 //   properties  the selected node's parameters as a table of editor widgets;
-//   buttons     add an emitter, add a module, remove the selection, restart a system.
+//   buttons     add an emitter, add a module, remove the selection, restart a system;
+//               import a system from an XML file, export the selected one to XML.
 // Edits change the assets in place, so the running systems react at once; changes that
 // invalidate running particles (emitters added or removed, capacity, simulation space)
 // restart the system.
@@ -30,7 +33,9 @@ class ParticleSystemEditor final : public QWidget
     Q_OBJECT
 
 public:
-    ParticleSystemEditor(std::vector<EditableParticleSystem> systems, QWidget* parent = nullptr);
+    // `scene` receives the systems imported from files.
+    ParticleSystemEditor(particles::Scene& scene, std::vector<EditableParticleSystem> systems,
+                         QWidget* parent = nullptr);
     ~ParticleSystemEditor() override;
 
 signals:
@@ -70,12 +75,17 @@ private:
     void AddModule(int typeIndex);
     void RemoveSelected();
     void RestartSelected();
+    void ImportSystem();
+    void ExportSelected();
+    void AddImportedSystem(std::shared_ptr<particles::ParticleSystemAsset> asset);
 
     static void Restart(EditableParticleSystem& system);
     static void ApplyPlacement(EditableParticleSystem& system);
     void Report(const QString& message);
 
-    std::vector<EditableParticleSystem> m_systems;
+    particles::Scene& m_scene;
+    std::deque<EditableParticleSystem> m_systems; // a deque: nodes point into it while it grows
+    int m_importCount = 0;
     std::vector<Node> m_nodes;
     Node m_shown;      // the node whose properties are in the table
     uint32_t m_shownCapacity = 0;
@@ -86,6 +96,8 @@ private:
     QPushButton* m_addModuleButton = nullptr;
     QPushButton* m_removeButton = nullptr;
     QPushButton* m_restartButton = nullptr;
+    QPushButton* m_importButton = nullptr;
+    QPushButton* m_exportButton = nullptr;
     QLabel* m_propertiesTitle = nullptr;
     ParameterTable* m_table = nullptr;
 };

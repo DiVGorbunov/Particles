@@ -38,7 +38,7 @@ MainWindow::MainWindow(EngineHost& engineHost, std::vector<EditableParticleSyste
     titleFont.setBold(true);
     title->setFont(titleFont);
 
-    auto* editor = new ParticleSystemEditor(std::move(systems), central);
+    auto* editor = new ParticleSystemEditor(engineHost.GetEngine().GetScene(), std::move(systems), central);
 
     // Last message from the editor (added, removed, texture loaded, ...).
     m_message = new QLabel(central);

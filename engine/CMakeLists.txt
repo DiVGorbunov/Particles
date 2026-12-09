@@ -2,7 +2,7 @@
 # backend selected for this build. Has no Qt dependency, so it can later be reused by a
 # runtime player or tests.
 #
-#   include/particles/core        Engine, logging, math, matrices, curves, random (public)
+#   include/particles/core        Engine, logging, math, matrices, curves, random, XML (public)
 #   include/particles/scene       Scene, SceneObject, components, camera  (public)
 #   include/particles/simulation  particle data, modules, assets, instances (public)
 #   include/particles/rhi         render hardware interface               (public)
@@ -10,6 +10,7 @@
 #   src/render                    frame renderer on top of the RHI
 
 add_library(particles_engine STATIC
+    include/particles/core/Base64.h
     include/particles/core/Curve.h
     include/particles/core/Engine.h
     include/particles/core/Image.h
@@ -18,6 +19,7 @@ add_library(particles_engine STATIC
     include/particles/core/Matrix.h
     include/particles/core/Random.h
     include/particles/core/Transform.h
+    include/particles/core/Xml.h
     include/particles/rhi/CommandList.h
     include/particles/rhi/Descs.h
     include/particles/rhi/Device.h
@@ -34,9 +36,12 @@ add_library(particles_engine STATIC
     include/particles/simulation/ParticleData.h
     include/particles/simulation/ParticleSystemAsset.h
     include/particles/simulation/ParticleSystemInstance.h
+    include/particles/simulation/ParticleSystemXml.h
 
+    src/core/Base64.cpp
     src/core/Engine.cpp
     src/core/Log.cpp
+    src/core/Xml.cpp
 
     src/rhi/DeviceFactory.cpp
     src/rhi/DeviceFactory.h
@@ -58,6 +63,7 @@ add_library(particles_engine STATIC
     src/simulation/ParticleData.cpp
     src/simulation/ParticleSystemAsset.cpp
     src/simulation/ParticleSystemInstance.cpp
+    src/simulation/ParticleSystemXml.cpp
 )
 add_library(Particles::Engine ALIAS particles_engine)
 
