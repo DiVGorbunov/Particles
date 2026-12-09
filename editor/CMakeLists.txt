@@ -10,11 +10,16 @@ qt_add_executable(particles_editor
     src/DemoScene.cpp
     src/DemoScene.h
     src/EngineHost.cpp
+    src/EditableParticleSystem.h
     src/EngineHost.h
     src/ImageLoader.cpp
     src/ImageLoader.h
     src/MainWindow.cpp
     src/MainWindow.h
+    src/ParameterTable.cpp
+    src/ParameterTable.h
+    src/ParticleSystemEditor.cpp
+    src/ParticleSystemEditor.h
     src/ViewportCameraController.cpp
     src/ViewportCameraController.h
     src/ViewportInput.cpp

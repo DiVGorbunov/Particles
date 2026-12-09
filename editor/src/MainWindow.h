@@ -1,6 +1,10 @@
 #pragma once
 
+#include "EditableParticleSystem.h"
+
 #include <QMainWindow>
+
+#include <vector>
 
 class EngineHost;
 class QLabel;
@@ -11,12 +15,13 @@ class MainWindow final : public QMainWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(EngineHost& engineHost, QWidget* parent = nullptr);
+    MainWindow(EngineHost& engineHost, std::vector<EditableParticleSystem> systems, QWidget* parent = nullptr);
 
 private:
     void UpdateEngineStatus();
 
     EngineHost& m_engineHost;
     QLabel* m_engineStatus = nullptr;
+    QLabel* m_message = nullptr;
     QTimer* m_statusTimer = nullptr;
 };

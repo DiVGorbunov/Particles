@@ -1,6 +1,7 @@
 #include "particles/simulation/Modules.h"
 
 #include "particles/core/Random.h"
+#include "particles/simulation/Parameters.h"
 #include "particles/simulation/ParticleData.h"
 
 #include <algorithm>
@@ -154,6 +155,127 @@ void SizeOverVelocityModule::Update(ParticleData& particles, const UpdateContext
         const float length = size + Length(particles.velocity[i]) * secondsOfPath;
         particles.stretch[i] = std::min(length / size, longest);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reflection: parameter names and editor ranges.
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr FloatHint kSpeedHint = { 0.0f, 20.0f, 0.05f };
+constexpr FloatHint kSizeHint = { 0.0f, 5.0f, 0.005f };
+constexpr FloatHint kRadiusHint = { 0.0f, 5.0f, 0.01f };
+constexpr FloatHint kSecondsHint = { 0.0f, 20.0f, 0.05f };
+
+} // namespace
+
+void SpawnRateModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float("Rate (per second)", rate, { 0.0f, 2000.0f, 1.0f });
+}
+
+void SpawnBurstModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float("Time", time, kSecondsHint);
+    visitor.UInt("Count", count, 0, 10000);
+    visitor.Float("Interval (0 = once)", interval, kSecondsHint);
+}
+
+void ConeShapeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float("Angle (degrees)", angleDegrees, { 0.0f, 180.0f, 1.0f });
+    visitor.Float("Radius", radius, kRadiusHint);
+    visitor.Range("Speed", speed, kSpeedHint);
+}
+
+void SphereShapeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float("Radius", radius, kRadiusHint);
+    visitor.Bool("Surface only", surfaceOnly);
+    visitor.Range("Speed", speed, kSpeedHint);
+}
+
+void InitLifetimeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Range("Lifetime (seconds)", lifetime, { 0.01f, 20.0f, 0.05f });
+}
+
+void InitSizeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Range("Size", size, kSizeHint);
+}
+
+void InitColorModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.ColorValue("Color A", colorA);
+    visitor.ColorValue("Color B", colorB);
+}
+
+void GravityModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Vector("Acceleration", acceleration, { -50.0f, 50.0f, 0.1f });
+}
+
+void DragModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float("Drag", drag, { 0.0f, 20.0f, 0.05f });
+}
+
+void SizeOverLifeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Curve("Size multiplier", curve, { 0.0f, 5.0f, 0.05f });
+}
+
+void ColorOverLifeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Gradient("Color multiplier", gradient);
+}
+
+void SizeOverVelocityModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float("Length per speed (s)", lengthPerSpeed, { 0.0f, 1.0f, 0.005f });
+    visitor.Float("Max stretch", maxStretch, { 1.0f, 50.0f, 0.5f });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+template <typename T>
+std::unique_ptr<EmitterModule> Create()
+{
+    return std::make_unique<T>();
+}
+
+template <typename T>
+ModuleType Describe()
+{
+    const T prototype;
+    return { prototype.GetTypeName(), prototype.GetStage(), &Create<T> };
+}
+
+} // namespace
+
+std::span<const ModuleType> GetModuleTypes()
+{
+    static const ModuleType types[] = {
+        Describe<SpawnRateModule>(),
+        Describe<SpawnBurstModule>(),
+        Describe<ConeShapeModule>(),
+        Describe<SphereShapeModule>(),
+        Describe<InitLifetimeModule>(),
+        Describe<InitSizeModule>(),
+        Describe<InitColorModule>(),
+        Describe<GravityModule>(),
+        Describe<DragModule>(),
+        Describe<SizeOverLifeModule>(),
+        Describe<ColorOverLifeModule>(),
+        Describe<SizeOverVelocityModule>(),
+    };
+    return types;
 }
 
 } // namespace particles

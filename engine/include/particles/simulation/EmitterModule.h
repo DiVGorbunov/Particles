@@ -5,8 +5,17 @@
 
 namespace particles {
 
+class ParameterVisitor;
 class Random;
 struct ParticleData;
+
+// The stage of the emitter a module runs in.
+enum class ModuleStage : uint8_t
+{
+    Spawn,
+    Initialize,
+    Update,
+};
 
 // Emitter time before and after the current simulation step, in seconds.
 struct SpawnContext
@@ -29,6 +38,10 @@ public:
     virtual ~EmitterModule() = default;
 
     virtual std::string_view GetTypeName() const = 0;
+    virtual ModuleStage GetStage() const = 0;
+
+    // Reports every editable parameter to `visitor` (see ParameterVisitor).
+    virtual void Reflect(ParameterVisitor& visitor) = 0;
 
     bool IsEnabled() const { return m_enabled; }
     void SetEnabled(bool enabled) { m_enabled = enabled; }
@@ -41,6 +54,8 @@ private:
 class SpawnModule : public EmitterModule
 {
 public:
+    ModuleStage GetStage() const final { return ModuleStage::Spawn; }
+
     // Number of particles to spawn during [previousTime, time).
     virtual uint32_t GetSpawnCount(const SpawnContext& context) const = 0;
 };
@@ -49,6 +64,8 @@ public:
 class InitializeModule : public EmitterModule
 {
 public:
+    ModuleStage GetStage() const final { return ModuleStage::Initialize; }
+
     // Sets attributes of particles [first, first + count).
     virtual void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const = 0;
 };
@@ -58,6 +75,8 @@ public:
 class UpdateModule : public EmitterModule
 {
 public:
+    ModuleStage GetStage() const final { return ModuleStage::Update; }
+
     virtual void Update(ParticleData& particles, const UpdateContext& context) const = 0;
 };
 

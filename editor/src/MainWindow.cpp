@@ -1,11 +1,13 @@
 #include "MainWindow.h"
 
 #include "EngineHost.h"
+#include "ParticleSystemEditor.h"
 
 #include <particles/rhi/Device.h>
 #include <particles/scene/CameraComponent.h>
 #include <particles/scene/SceneObject.h>
 
+#include <QGroupBox>
 #include <QLabel>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -19,7 +21,7 @@ QString ToQString(std::string_view text)
 
 } // namespace
 
-MainWindow::MainWindow(EngineHost& engineHost, QWidget* parent)
+MainWindow::MainWindow(EngineHost& engineHost, std::vector<EditableParticleSystem> systems, QWidget* parent)
     : QMainWindow(parent)
     , m_engineHost(engineHost)
 {
@@ -27,30 +29,38 @@ MainWindow::MainWindow(EngineHost& engineHost, QWidget* parent)
 
     auto* central = new QWidget(this);
     auto* layout = new QVBoxLayout(central);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(8);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(6);
 
     auto* title = new QLabel(tr("Particles Editor"), central);
     QFont titleFont = title->font();
-    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.6);
+    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
     titleFont.setBold(true);
     title->setFont(titleFont);
 
-    auto* greeting = new QLabel(tr("Hello from Qt UI!"), central);
+    auto* editor = new ParticleSystemEditor(std::move(systems), central);
 
-    auto* controls = new QLabel(tr("Viewport: right drag - rotate, left drag - pan, wheel - zoom"), central);
+    // Last message from the editor (added, removed, texture loaded, ...).
+    m_message = new QLabel(central);
+    m_message->setWordWrap(true);
+    m_message->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    connect(editor, &ParticleSystemEditor::MessageReported, m_message, &QLabel::setText);
+
+    auto* engineBox = new QGroupBox(tr("Engine"), central);
+    auto* engineLayout = new QVBoxLayout(engineBox);
+    engineLayout->setContentsMargins(6, 4, 6, 4);
+    auto* controls = new QLabel(tr("Viewport: right drag - rotate, left drag - pan, wheel - zoom"), engineBox);
     controls->setWordWrap(true);
-
-    m_engineStatus = new QLabel(central);
+    m_engineStatus = new QLabel(engineBox);
     m_engineStatus->setWordWrap(true);
     m_engineStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    engineLayout->addWidget(controls);
+    engineLayout->addWidget(m_engineStatus);
 
     layout->addWidget(title);
-    layout->addWidget(greeting);
-    layout->addWidget(controls);
-    layout->addSpacing(8);
-    layout->addWidget(m_engineStatus);
-    layout->addStretch(1);
+    layout->addWidget(editor, 1);
+    layout->addWidget(m_message);
+    layout->addWidget(engineBox);
 
     setCentralWidget(central);
 
@@ -88,9 +98,8 @@ void MainWindow::UpdateEngineStatus()
                      .arg(position.z, 0, 'f', 2);
     }
 
-    m_engineStatus->setText(tr("Engine %1\nBackend: %2\nDevice: %3\nViewport: %4 x %5\n"
-                               "Frame: %6 (%7 FPS)\nScene objects: %8\nCamera: %9\nParticles: %10\n"
-                               "Draw calls: %11")
+    m_engineStatus->setText(tr("Engine %1, %2 on %3\nViewport %4 x %5, frame %6 (%7 FPS)\n"
+                               "Scene objects: %8, camera %9\nParticles: %10, draw calls: %11")
                                 .arg(ToQString(particles::Engine::GetVersion()))
                                 .arg(ToQString(particles::rhi::ToString(device->GetBackend())))
                                 .arg(ToQString(device->GetDescription()))

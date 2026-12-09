@@ -145,18 +145,30 @@ std::shared_ptr<ParticleSystemAsset> CreateFlipbookAsset()
 
 } // namespace
 
-void CreateDemoScene(Scene& scene)
+std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
 {
+    std::vector<EditableParticleSystem> systems;
+    // Objects are created without rotation, so the editor's Euler angles start at zero.
+    const auto add = [&](SceneObject& object, std::shared_ptr<ParticleSystemAsset> asset, uint64_t seed) {
+        EditableParticleSystem& system = systems.emplace_back();
+        system.object = &object;
+        system.component = &object.AddComponent<ParticleSystemComponent>(asset, seed);
+        system.asset = std::move(asset);
+        system.name = object.GetName();
+        system.position = object.GetLocalTransform().position;
+    };
+
     // Stands on the reference grid at the world origin.
     SceneObject& fountain = scene.CreateObject("Fountain");
-    fountain.AddComponent<ParticleSystemComponent>(CreateFountainAsset(), 1);
+    add(fountain, CreateFountainAsset(), 1);
 
     // A child object: its world position follows the fountain.
     SceneObject& burst = scene.CreateObject("Burst", &fountain);
     burst.SetLocalTransform({ .position = { 0.0f, 1.25f, 0.0f } });
-    burst.AddComponent<ParticleSystemComponent>(CreateBurstAsset(), 2);
+    add(burst, CreateBurstAsset(), 2);
 
     SceneObject& flipbook = scene.CreateObject("Flipbook");
     flipbook.SetLocalTransform({ .position = { -1.6f, 1.0f, 0.3f } });
-    flipbook.AddComponent<ParticleSystemComponent>(CreateFlipbookAsset(), 3);
+    add(flipbook, CreateFlipbookAsset(), 3);
+    return systems;
 }

@@ -4,6 +4,9 @@
 #include "particles/core/Math.h"
 #include "particles/simulation/EmitterModule.h"
 
+#include <memory>
+#include <span>
+
 namespace particles {
 
 // ---------------------------------------------------------------------------------------------
@@ -16,6 +19,7 @@ class SpawnRateModule final : public SpawnModule
 public:
     float rate = 10.0f; // particles per second
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Spawn Rate"; }
     uint32_t GetSpawnCount(const SpawnContext& context) const override;
 };
@@ -28,6 +32,7 @@ public:
     uint32_t count = 10;
     float interval = 0.0f;
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Spawn Burst"; }
     uint32_t GetSpawnCount(const SpawnContext& context) const override;
 };
@@ -45,6 +50,7 @@ public:
     float radius = 0.0f;
     FloatRange speed = { 1.0f, 1.0f };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Cone Shape"; }
     void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
 };
@@ -57,6 +63,7 @@ public:
     bool surfaceOnly = false;
     FloatRange speed = { 1.0f, 1.0f };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Sphere Shape"; }
     void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
 };
@@ -66,6 +73,7 @@ class InitLifetimeModule final : public InitializeModule
 public:
     FloatRange lifetime = { 1.0f, 1.0f }; // seconds
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Lifetime"; }
     void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
 };
@@ -75,6 +83,7 @@ class InitSizeModule final : public InitializeModule
 public:
     FloatRange size = { 0.05f, 0.05f };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Size"; }
     void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
 };
@@ -86,6 +95,7 @@ public:
     Color colorA = { 1.0f, 1.0f, 1.0f, 1.0f };
     Color colorB = { 1.0f, 1.0f, 1.0f, 1.0f };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Color"; }
     void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
 };
@@ -100,6 +110,7 @@ class GravityModule final : public UpdateModule
 public:
     Float3 acceleration = { 0.0f, -9.81f, 0.0f };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Gravity"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
@@ -110,6 +121,7 @@ class DragModule final : public UpdateModule
 public:
     float drag = 1.0f;
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Drag"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
@@ -120,6 +132,7 @@ class SizeOverLifeModule final : public UpdateModule
 public:
     FloatCurve curve = { { 0.0f, 1.0f }, { 1.0f, 1.0f } };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Size Over Life"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
@@ -130,6 +143,7 @@ class ColorOverLifeModule final : public UpdateModule
 public:
     ColorGradient gradient = { { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } }, { 1.0f, { 1.0f, 1.0f, 1.0f, 1.0f } } };
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Color Over Life"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
@@ -146,8 +160,23 @@ public:
     // The longest streak as a multiple of the width.
     float maxStretch = 10.0f;
 
+    void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Size Over Velocity"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
+
+// ---------------------------------------------------------------------------------------------
+// Registry: every module type the editor can add to an emitter.
+// ---------------------------------------------------------------------------------------------
+
+struct ModuleType
+{
+    std::string_view name; // same as GetTypeName() of its modules
+    ModuleStage stage = ModuleStage::Update;
+    std::unique_ptr<EmitterModule> (*create)() = nullptr;
+};
+
+// All module types, grouped by stage in stage order.
+std::span<const ModuleType> GetModuleTypes();
 
 } // namespace particles

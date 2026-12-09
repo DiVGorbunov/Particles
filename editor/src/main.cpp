@@ -33,7 +33,7 @@ int main(int argc, char* argv[])
 
     EngineHost engineHost;
     particles::Scene& scene = engineHost.GetEngine().GetScene();
-    CreateDemoScene(scene);
+    std::vector<EditableParticleSystem> systems = CreateDemoScene(scene);
 
     // The editor camera: a scene object with a camera component, navigated with the mouse.
     particles::SceneObject& cameraObject = scene.CreateObject("Editor Camera");
@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
     engineDesc.surface = CreateViewportSurface();
     engineHost.Start(engineDesc);
 
-    MainWindow window(engineHost);
+    MainWindow window(engineHost, std::move(systems));
 #if defined(__EMSCRIPTEN__)
     // Fill the page's Qt container element without window decorations.
     window.showFullScreen();

@@ -30,6 +30,7 @@ add_library(particles_engine STATIC
     include/particles/scene/SceneObject.h
     include/particles/simulation/EmitterModule.h
     include/particles/simulation/Modules.h
+    include/particles/simulation/Parameters.h
     include/particles/simulation/ParticleData.h
     include/particles/simulation/ParticleSystemAsset.h
     include/particles/simulation/ParticleSystemInstance.h
@@ -55,6 +56,7 @@ add_library(particles_engine STATIC
 
     src/simulation/Modules.cpp
     src/simulation/ParticleData.cpp
+    src/simulation/ParticleSystemAsset.cpp
     src/simulation/ParticleSystemInstance.cpp
 )
 add_library(Particles::Engine ALIAS particles_engine)

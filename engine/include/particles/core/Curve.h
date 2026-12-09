@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace particles {
@@ -54,6 +55,12 @@ public:
     }
 
     std::span<const Key> GetKeys() const { return m_keys; }
+
+    void SetKeys(std::vector<Key> keys)
+    {
+        m_keys = std::move(keys);
+        std::ranges::sort(m_keys, {}, &Key::time);
+    }
 
 private:
     std::vector<Key> m_keys;

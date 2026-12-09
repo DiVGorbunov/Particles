@@ -2,7 +2,9 @@
 
 #include "particles/core/Image.h"
 #include "particles/simulation/EmitterModule.h"
+#include "particles/simulation/Parameters.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -59,6 +61,8 @@ struct SpriteRendererDesc
     // Sprite texture, multiplied by the particle color; nullptr draws a soft round dot.
     std::shared_ptr<const Image> texture;
     SpriteAnimation animation;
+
+    void Reflect(ParameterVisitor& visitor);
 };
 
 // Description of one emitter: settings plus ordered module stacks per stage.
@@ -75,6 +79,15 @@ public:
     std::vector<std::unique_ptr<SpawnModule>> spawnModules;
     std::vector<std::unique_ptr<InitializeModule>> initializeModules;
     std::vector<std::unique_ptr<UpdateModule>> updateModules;
+
+    // Emitter settings (name, capacity, simulation space). Changing capacity or space needs a
+    // restart of the instances playing the asset.
+    void ReflectSettings(ParameterVisitor& visitor);
+
+    // Appends a module to the stack of its stage; returns it, or nullptr for a null module.
+    EmitterModule* AddModule(std::unique_ptr<EmitterModule> module);
+    // Removes the module from its stack; returns false if it is not in this emitter.
+    bool RemoveModule(const EmitterModule* module);
 
     // Appends a module to the stack of its stage and returns it for setting parameters.
     template <typename T>
@@ -113,6 +126,12 @@ public:
         auto& emitter = emitters.emplace_back(std::make_unique<EmitterAsset>());
         emitter->name = std::move(emitterName);
         return *emitter;
+    }
+
+    // Instances playing the asset hold references to its emitters: restart them right after.
+    bool RemoveEmitter(const EmitterAsset* emitter)
+    {
+        return std::erase_if(emitters, [emitter](const auto& item) { return item.get() == emitter; }) > 0;
     }
 };
 

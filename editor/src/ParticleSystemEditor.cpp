@@ -1,0 +1,510 @@
+#include "ParticleSystemEditor.h"
+
+#include "ParameterTable.h"
+
+#include <particles/scene/ParticleSystemComponent.h>
+#include <particles/scene/SceneObject.h>
+#include <particles/simulation/Modules.h>
+
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+using namespace particles;
+
+namespace {
+
+constexpr int kNodeRole = Qt::UserRole;
+
+QString ToQString(std::string_view text)
+{
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+QString StageName(ModuleStage stage)
+{
+    switch (stage)
+    {
+    case ModuleStage::Spawn:      return QObject::tr("Spawn");
+    case ModuleStage::Initialize: return QObject::tr("Initialize");
+    case ModuleStage::Update:     return QObject::tr("Update");
+    }
+    return {};
+}
+
+template <typename Module>
+void AddModuleItems(std::vector<std::unique_ptr<Module>>& stack, std::vector<EmitterModule*>& out)
+{
+    for (const auto& module : stack)
+    {
+        out.push_back(module.get());
+    }
+}
+
+std::vector<EmitterModule*> GetStageModules(EmitterAsset& emitter, ModuleStage stage)
+{
+    std::vector<EmitterModule*> modules;
+    switch (stage)
+    {
+    case ModuleStage::Spawn:      AddModuleItems(emitter.spawnModules, modules); break;
+    case ModuleStage::Initialize: AddModuleItems(emitter.initializeModules, modules); break;
+    case ModuleStage::Update:     AddModuleItems(emitter.updateModules, modules); break;
+    }
+    return modules;
+}
+
+// A unique "Emitter N" name within the asset.
+std::string MakeEmitterName(const ParticleSystemAsset& asset)
+{
+    for (int index = static_cast<int>(asset.emitters.size()) + 1;; ++index)
+    {
+        std::string name = "Emitter " + std::to_string(index);
+        const bool taken = std::ranges::any_of(asset.emitters, [&name](const auto& e) { return e->name == name; });
+        if (!taken)
+        {
+            return name;
+        }
+    }
+}
+
+// A new emitter that is visible right away: a soft white puff rising from a small sphere.
+void FillDefaultEmitter(EmitterAsset& emitter)
+{
+    emitter.maxParticles = 500;
+    emitter.simulationSpace = SimulationSpace::World;
+    emitter.renderer.blendMode = BlendMode::Additive;
+
+    emitter.AddModule<SpawnRateModule>().rate = 40.0f;
+    auto& sphere = emitter.AddModule<SphereShapeModule>();
+    sphere.radius = 0.1f;
+    sphere.speed = { 0.3f, 0.7f };
+    emitter.AddModule<InitLifetimeModule>().lifetime = { 1.5f, 2.5f };
+    emitter.AddModule<InitSizeModule>().size = { 0.08f, 0.12f };
+    emitter.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+}
+
+} // namespace
+
+ParticleSystemEditor::ParticleSystemEditor(std::vector<EditableParticleSystem> systems, QWidget* parent)
+    : QWidget(parent)
+    , m_systems(std::move(systems))
+{
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+
+    // Buttons.
+    auto* buttons = new QHBoxLayout();
+    buttons->setSpacing(4);
+    m_addEmitterButton = new QPushButton(tr("+ Emitter"), this);
+    m_addEmitterButton->setToolTip(tr("Add an emitter to the selected particle system"));
+    m_addModuleButton = new QPushButton(tr("+ Module"), this);
+    m_addModuleButton->setToolTip(tr("Add a module (component) to the selected emitter"));
+    m_removeButton = new QPushButton(tr("Remove"), this);
+    m_removeButton->setToolTip(tr("Remove the selected emitter or module"));
+    m_restartButton = new QPushButton(tr("Restart"), this);
+    m_restartButton->setToolTip(tr("Restart the selected particle system"));
+    for (QPushButton* button : { m_addEmitterButton, m_addModuleButton, m_removeButton, m_restartButton })
+    {
+        buttons->addWidget(button);
+    }
+    connect(m_addEmitterButton, &QPushButton::clicked, this, &ParticleSystemEditor::AddEmitter);
+    connect(m_addModuleButton, &QPushButton::clicked, this, &ParticleSystemEditor::ShowAddModuleMenu);
+    connect(m_removeButton, &QPushButton::clicked, this, &ParticleSystemEditor::RemoveSelected);
+    connect(m_restartButton, &QPushButton::clicked, this, &ParticleSystemEditor::RestartSelected);
+
+    // Tree above, properties below.
+    auto* splitter = new QSplitter(Qt::Vertical, this);
+    splitter->setChildrenCollapsible(false);
+
+    m_tree = new QTreeWidget(splitter);
+    m_tree->setHeaderHidden(true);
+    m_tree->setColumnCount(1);
+    m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
+    connect(m_tree, &QTreeWidget::currentItemChanged, this, &ParticleSystemEditor::OnSelectionChanged);
+    connect(m_tree, &QTreeWidget::itemChanged, this, &ParticleSystemEditor::OnItemChanged);
+
+    auto* properties = new QWidget(splitter);
+    auto* propertiesLayout = new QVBoxLayout(properties);
+    propertiesLayout->setContentsMargins(0, 0, 0, 0);
+    propertiesLayout->setSpacing(2);
+    m_propertiesTitle = new QLabel(properties);
+    m_propertiesTitle->setWordWrap(true);
+    QFont titleFont = m_propertiesTitle->font();
+    titleFont.setBold(true);
+    m_propertiesTitle->setFont(titleFont);
+    m_table = new ParameterTable(properties);
+    propertiesLayout->addWidget(m_propertiesTitle);
+    propertiesLayout->addWidget(m_table, 1);
+    connect(m_table, &ParameterTable::ParameterChanged, this, &ParticleSystemEditor::OnParameterChanged);
+    connect(m_table, &ParameterTable::MessageReported, this, &ParticleSystemEditor::Report);
+
+    splitter->addWidget(m_tree);
+    splitter->addWidget(properties);
+    splitter->setStretchFactor(0, 2);
+    splitter->setStretchFactor(1, 3);
+
+    layout->addLayout(buttons);
+    layout->addWidget(splitter, 1);
+
+    RebuildTree();
+}
+
+ParticleSystemEditor::~ParticleSystemEditor()
+{
+    // The table's widgets hold references into the assets: drop them first.
+    m_table->Clear();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tree
+// ---------------------------------------------------------------------------------------------
+
+QTreeWidgetItem* ParticleSystemEditor::AddItem(QTreeWidgetItem* parent, const QString& text, const Node& node)
+{
+    auto* item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_tree);
+    item->setText(0, text);
+    item->setData(0, kNodeRole, static_cast<int>(m_nodes.size()));
+    m_nodes.push_back(node);
+    return item;
+}
+
+void ParticleSystemEditor::RebuildTree(const Node* select)
+{
+    const Node selection = select ? *select : Node{};
+    QTreeWidgetItem* selectedItem = nullptr;
+    const auto remember = [&](QTreeWidgetItem* item, const Node& node) {
+        if (select && node.kind == selection.kind && node.system == selection.system &&
+            node.emitter == selection.emitter && node.stage == selection.stage && node.module == selection.module)
+        {
+            selectedItem = item;
+        }
+    };
+
+    {
+        const QSignalBlocker blocker(m_tree);
+        m_tree->clear();
+        m_nodes.clear();
+
+        for (EditableParticleSystem& system : m_systems)
+        {
+            const Node systemNode{ NodeKind::System, &system };
+            QTreeWidgetItem* systemItem = AddItem(nullptr, ToQString(system.name), systemNode);
+            QFont bold = systemItem->font(0);
+            bold.setBold(true);
+            systemItem->setFont(0, bold);
+            remember(systemItem, systemNode);
+
+            for (const auto& emitter : system.asset->emitters)
+            {
+                const Node emitterNode{ NodeKind::Emitter, &system, emitter.get() };
+                QTreeWidgetItem* emitterItem = AddItem(systemItem, ToQString(emitter->name), emitterNode);
+                remember(emitterItem, emitterNode);
+
+                const Node rendererNode{ NodeKind::Renderer, &system, emitter.get() };
+                remember(AddItem(emitterItem, tr("Renderer"), rendererNode), rendererNode);
+
+                for (const ModuleStage stage : { ModuleStage::Spawn, ModuleStage::Initialize, ModuleStage::Update })
+                {
+                    const Node stageNode{ NodeKind::Stage, &system, emitter.get(), stage };
+                    QTreeWidgetItem* stageItem = AddItem(emitterItem, StageName(stage), stageNode);
+                    QFont italic = stageItem->font(0);
+                    italic.setItalic(true);
+                    stageItem->setFont(0, italic);
+                    remember(stageItem, stageNode);
+
+                    for (EmitterModule* module : GetStageModules(*emitter, stage))
+                    {
+                        const Node moduleNode{ NodeKind::Module, &system, emitter.get(), stage, module };
+                        QTreeWidgetItem* moduleItem = AddItem(stageItem, ToQString(module->GetTypeName()), moduleNode);
+                        moduleItem->setFlags(moduleItem->flags() | Qt::ItemIsUserCheckable);
+                        moduleItem->setCheckState(0, module->IsEnabled() ? Qt::Checked : Qt::Unchecked);
+                        moduleItem->setToolTip(0, tr("Uncheck to disable the module"));
+                        remember(moduleItem, moduleNode);
+                    }
+                }
+            }
+        }
+        m_tree->expandAll();
+        m_tree->setCurrentItem(selectedItem);
+    }
+
+    if (selectedItem)
+    {
+        m_tree->scrollToItem(selectedItem);
+    }
+    OnSelectionChanged();
+}
+
+const ParticleSystemEditor::Node* ParticleSystemEditor::GetSelectedNode() const
+{
+    const QTreeWidgetItem* item = m_tree->currentItem();
+    if (!item)
+    {
+        return nullptr;
+    }
+    const int index = item->data(0, kNodeRole).toInt();
+    return index >= 0 && index < static_cast<int>(m_nodes.size()) ? &m_nodes[static_cast<size_t>(index)] : nullptr;
+}
+
+void ParticleSystemEditor::OnItemChanged(QTreeWidgetItem* item)
+{
+    const int index = item->data(0, kNodeRole).toInt();
+    if (index < 0 || index >= static_cast<int>(m_nodes.size()))
+    {
+        return;
+    }
+    const Node& node = m_nodes[static_cast<size_t>(index)];
+    if (node.kind == NodeKind::Module)
+    {
+        const bool enabled = item->checkState(0) == Qt::Checked;
+        if (enabled != node.module->IsEnabled())
+        {
+            node.module->SetEnabled(enabled);
+            Report(tr("%1 %2").arg(ToQString(node.module->GetTypeName()), enabled ? tr("enabled") : tr("disabled")));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Properties
+// ---------------------------------------------------------------------------------------------
+
+void ParticleSystemEditor::OnSelectionChanged()
+{
+    const Node* node = GetSelectedNode();
+    m_shown = node ? *node : Node{};
+    UpdateButtons();
+
+    if (!node)
+    {
+        m_table->Clear();
+        m_propertiesTitle->setText(tr("Select a particle system, emitter or module"));
+        return;
+    }
+
+    switch (node->kind)
+    {
+    case NodeKind::System:
+    {
+        EditableParticleSystem* system = node->system;
+        m_propertiesTitle->setText(tr("Particle system '%1'").arg(ToQString(system->name)));
+        m_table->Show([system](ParameterVisitor& visitor) {
+            visitor.Text("Object name", system->name);
+            visitor.Vector("Position", system->position, { -50.0f, 50.0f, 0.05f });
+            visitor.Vector("Rotation (degrees)", system->rotationDegrees, { -360.0f, 360.0f, 1.0f });
+        });
+        break;
+    }
+    case NodeKind::Emitter:
+    {
+        EmitterAsset* emitter = node->emitter;
+        m_shownCapacity = emitter->maxParticles;
+        m_shownSpace = static_cast<uint8_t>(emitter->simulationSpace);
+        m_propertiesTitle->setText(tr("Emitter '%1'").arg(ToQString(emitter->name)));
+        m_table->Show([emitter](ParameterVisitor& visitor) { emitter->ReflectSettings(visitor); });
+        break;
+    }
+    case NodeKind::Renderer:
+    {
+        EmitterAsset* emitter = node->emitter;
+        m_propertiesTitle->setText(tr("Renderer of '%1'").arg(ToQString(emitter->name)));
+        m_table->Show([emitter](ParameterVisitor& visitor) { emitter->renderer.Reflect(visitor); });
+        break;
+    }
+    case NodeKind::Stage:
+        m_table->Clear();
+        m_propertiesTitle->setText(
+            tr("%1 stage of '%2': its modules run top to bottom. Add one with \"+ Module\".")
+                .arg(StageName(node->stage), ToQString(node->emitter->name)));
+        break;
+    case NodeKind::Module:
+    {
+        EmitterModule* module = node->module;
+        m_propertiesTitle->setText(
+            tr("%1 (%2 module)").arg(ToQString(module->GetTypeName()), StageName(module->GetStage())));
+        m_table->Show([module](ParameterVisitor& visitor) { module->Reflect(visitor); });
+        break;
+    }
+    }
+}
+
+void ParticleSystemEditor::OnParameterChanged()
+{
+    QTreeWidgetItem* item = m_tree->currentItem();
+    switch (m_shown.kind)
+    {
+    case NodeKind::System:
+        ApplyPlacement(*m_shown.system);
+        if (item)
+        {
+            item->setText(0, ToQString(m_shown.system->name));
+        }
+        m_propertiesTitle->setText(tr("Particle system '%1'").arg(ToQString(m_shown.system->name)));
+        break;
+    case NodeKind::Emitter:
+    {
+        EmitterAsset* emitter = m_shown.emitter;
+        if (item)
+        {
+            item->setText(0, ToQString(emitter->name));
+        }
+        m_propertiesTitle->setText(tr("Emitter '%1'").arg(ToQString(emitter->name)));
+        // Particle storage is sized and placed when the system starts.
+        const uint8_t space = static_cast<uint8_t>(emitter->simulationSpace);
+        if (emitter->maxParticles != m_shownCapacity || space != m_shownSpace)
+        {
+            m_shownCapacity = emitter->maxParticles;
+            m_shownSpace = space;
+            Restart(*m_shown.system);
+        }
+        break;
+    }
+    default:
+        break; // modules and the renderer are read every frame
+    }
+}
+
+void ParticleSystemEditor::UpdateButtons()
+{
+    const Node* node = GetSelectedNode();
+    const bool hasEmitter = node && node->emitter;
+    m_addEmitterButton->setEnabled(node != nullptr || !m_systems.empty());
+    m_addModuleButton->setEnabled(hasEmitter);
+    m_removeButton->setEnabled(node && (node->kind == NodeKind::Emitter || node->kind == NodeKind::Module));
+    m_restartButton->setEnabled(node != nullptr);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------------------------
+
+void ParticleSystemEditor::AddEmitter()
+{
+    const Node* node = GetSelectedNode();
+    EditableParticleSystem* system = node ? node->system : (m_systems.empty() ? nullptr : &m_systems.front());
+    if (!system)
+    {
+        return;
+    }
+
+    EmitterAsset& emitter = system->asset->AddEmitter(MakeEmitterName(*system->asset));
+    FillDefaultEmitter(emitter);
+    Restart(*system); // instances hold one emitter instance per asset emitter
+
+    Report(tr("Added emitter '%1' to '%2'").arg(ToQString(emitter.name), ToQString(system->name)));
+    const Node select{ NodeKind::Emitter, system, &emitter };
+    RebuildTree(&select);
+}
+
+void ParticleSystemEditor::ShowAddModuleMenu()
+{
+    const Node* node = GetSelectedNode();
+    if (!node || !node->emitter)
+    {
+        return;
+    }
+
+    auto* menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    const std::span<const ModuleType> types = GetModuleTypes();
+    for (size_t i = 0; i < types.size(); ++i)
+    {
+        if (i == 0 || types[i].stage != types[i - 1].stage)
+        {
+            menu->addSection(StageName(types[i].stage));
+        }
+        QAction* action = menu->addAction(ToQString(types[i].name));
+        connect(action, &QAction::triggered, this, [this, i] { AddModule(static_cast<int>(i)); });
+    }
+    // popup(), not exec(): the web build has no nested event loops.
+    menu->popup(m_addModuleButton->mapToGlobal(QPoint(0, m_addModuleButton->height())));
+}
+
+void ParticleSystemEditor::AddModule(int typeIndex)
+{
+    const Node* node = GetSelectedNode();
+    const std::span<const ModuleType> types = GetModuleTypes();
+    if (!node || !node->emitter || typeIndex < 0 || typeIndex >= static_cast<int>(types.size()))
+    {
+        return;
+    }
+
+    const ModuleType& type = types[static_cast<size_t>(typeIndex)];
+    EditableParticleSystem* system = node->system;
+    EmitterAsset* emitter = node->emitter;
+    EmitterModule* module = emitter->AddModule(type.create());
+
+    Report(tr("Added %1 to '%2'").arg(ToQString(type.name), ToQString(emitter->name)));
+    const Node select{ NodeKind::Module, system, emitter, type.stage, module };
+    RebuildTree(&select);
+}
+
+void ParticleSystemEditor::RemoveSelected()
+{
+    const Node* selected = GetSelectedNode();
+    if (!selected || (selected->kind != NodeKind::Emitter && selected->kind != NodeKind::Module))
+    {
+        return;
+    }
+    const Node node = *selected;
+
+    // The property rows reference the values that are about to go away.
+    m_table->Clear();
+    m_shown = {};
+
+    if (node.kind == NodeKind::Module)
+    {
+        const QString name = ToQString(node.module->GetTypeName());
+        node.emitter->RemoveModule(node.module);
+        Report(tr("Removed %1 from '%2'").arg(name, ToQString(node.emitter->name)));
+        const Node select{ NodeKind::Stage, node.system, node.emitter, node.stage };
+        RebuildTree(&select);
+    }
+    else
+    {
+        const QString name = ToQString(node.emitter->name);
+        node.system->asset->RemoveEmitter(node.emitter);
+        Restart(*node.system); // its emitter instances point at the asset's emitters
+        Report(tr("Removed emitter '%1'").arg(name));
+        const Node select{ NodeKind::System, node.system };
+        RebuildTree(&select);
+    }
+}
+
+void ParticleSystemEditor::RestartSelected()
+{
+    if (const Node* node = GetSelectedNode())
+    {
+        Restart(*node->system);
+        Report(tr("Restarted '%1'").arg(ToQString(node->system->name)));
+    }
+}
+
+void ParticleSystemEditor::Restart(EditableParticleSystem& system)
+{
+    system.component->Restart();
+}
+
+void ParticleSystemEditor::ApplyPlacement(EditableParticleSystem& system)
+{
+    Transform transform = system.object->GetLocalTransform();
+    transform.position = system.position;
+    transform.rotation = Quat::FromEulerDegrees(system.rotationDegrees);
+    system.object->SetLocalTransform(transform);
+    system.object->SetName(system.name);
+}
+
+void ParticleSystemEditor::Report(const QString& message)
+{
+    emit MessageReported(message);
+}
