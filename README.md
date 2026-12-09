@@ -2,6 +2,8 @@
 
 A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on the web and DirectX 12 on the desktop.
 
+**Live demo:** https://divgorbunov.github.io/Particles/ (a desktop browser with WebGL 2.0; about 10 MB to download).
+
 ## Current state
 
 - `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and CPU particle simulation;
@@ -190,7 +192,7 @@ engine/src/simulation      particle data, modules, system instances, the system 
 editor/src                 Qt application: particle system panel, parameter table, demo scene, camera, mouse input, image loading
 editor/assets              demo resources (textures), embedded in the application as Qt resources
 editor/web/index.html      the web build page
-tools/                     bootstrap, build, local server
+tools/                     bootstrap, build, local server, GitHub Pages publishing
 ```
 
 ## Dependencies
@@ -219,3 +221,15 @@ The build output goes to `build/web-release/bin/`. The page shows the Qt UI on t
 IDEs can use `CMakePresets.json` directly: the presets point to the toolchain in `.deps`. To build from your own terminal, load the environment first: `. tools/env.ps1`.
 
 When updating Qt or Emscripten, change the versions in `tools/bootstrap.ps1` and the paths in `CMakePresets.json`.
+
+## Publishing to GitHub Pages
+
+The web build is a set of static files and needs no special server: it is single-threaded, so it does not need the cross-origin isolation headers (COOP/COEP) that `SharedArrayBuffer` requires. It only has to be served over HTTP(S): opened from disk (`file://`), the browser does not load the `.wasm`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/publish-pages.ps1   # -NoBuild to publish the current build as is
+```
+
+The script builds `web-release` and replaces the `gh-pages` branch of `origin` with one commit holding `index.html`, `particles_editor.js`, `particles_editor.wasm`, `qtloader.js` and `.nojekyll`. The branch keeps no history, so old `.wasm` files do not pile up in the repository. Commit your changes first: the deploy commit names the source commit it was built from.
+
+The repository's Pages source is the `gh-pages` branch, folder `/` (Settings → Pages); the site updates a minute or two after a publish. A multithreaded Qt build would need COOP/COEP headers, which GitHub Pages cannot set.
