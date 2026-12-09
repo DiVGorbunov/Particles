@@ -10,6 +10,14 @@ class Component
 public:
     virtual ~Component() = default;
 
+    // A component belongs to one object: copying would duplicate the owner link.
+    Component(const Component&) = delete;
+    Component& operator=(const Component&) = delete;
+
+protected:
+    Component() = default;
+
+public:
     virtual void Update(float /*deltaTime*/) {}
 
     SceneObject& GetOwner() const { return *m_owner; }

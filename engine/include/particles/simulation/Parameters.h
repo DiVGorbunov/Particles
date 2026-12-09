@@ -49,6 +49,13 @@ class ParameterVisitor
 public:
     virtual ~ParameterVisitor() = default;
 
+    ParameterVisitor(const ParameterVisitor&) = delete;
+    ParameterVisitor& operator=(const ParameterVisitor&) = delete;
+
+protected:
+    ParameterVisitor() = default;
+
+public:
     virtual void Float(const ParameterName& name, float& value, const FloatHint& hint) = 0;
     virtual void Range(const ParameterName& name, FloatRange& value, const FloatHint& hint) = 0;
     virtual void Vector(const ParameterName& name, Float3& value, const FloatHint& hint) = 0;

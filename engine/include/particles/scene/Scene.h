@@ -24,6 +24,9 @@ public:
 
     // `parent` must belong to this scene; nullptr creates a root object.
     SceneObject& CreateObject(std::string name, SceneObject* parent = nullptr);
+    // Destroys the object and all its descendants. `object` must belong to this scene; not
+    // allowed while the scene updates.
+    void DestroyObject(SceneObject& object);
     void Clear();
 
     void Update(float deltaTime);

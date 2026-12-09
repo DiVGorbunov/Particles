@@ -2,6 +2,8 @@
 
 #include "particles/scene/CameraComponent.h"
 
+#include <algorithm>
+
 namespace particles {
 
 // ---------------------------------------------------------------------------------------------
@@ -45,6 +47,22 @@ SceneObject& Scene::CreateObject(std::string name, SceneObject* parent)
         parent->m_children.push_back(object.get());
     }
     return *object;
+}
+
+void Scene::DestroyObject(SceneObject& object)
+{
+    if (object.m_parent != nullptr)
+    {
+        std::erase(object.m_parent->m_children, &object);
+    }
+
+    // The object and its whole subtree.
+    std::vector<const SceneObject*> doomed = { &object };
+    for (size_t i = 0; i < doomed.size(); ++i)
+    {
+        doomed.insert(doomed.end(), doomed[i]->m_children.begin(), doomed[i]->m_children.end());
+    }
+    std::erase_if(m_objects, [&doomed](const auto& item) { return std::ranges::find(doomed, item.get()) != doomed.end(); });
 }
 
 void Scene::Clear()

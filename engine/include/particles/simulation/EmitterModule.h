@@ -46,6 +46,13 @@ public:
     bool IsEnabled() const { return m_enabled; }
     void SetEnabled(bool enabled) { m_enabled = enabled; }
 
+protected:
+    // Concrete modules are plain parameter sets and may be copied as their own type; through
+    // the base it would slice, so the base allows it only to derived classes.
+    EmitterModule() = default;
+    EmitterModule(const EmitterModule&) = default;
+    EmitterModule& operator=(const EmitterModule&) = default;
+
 private:
     bool m_enabled = true;
 };

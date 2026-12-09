@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 
 namespace particles {
 
@@ -23,6 +24,7 @@ layout(location = 1) in vec4 aInstance;  // xyz: world position, w: size
 layout(location = 2) in vec4 aColor;
 layout(location = 3) in vec4 aVelocity;  // xyz: world velocity (0 = upright), w: stretch (length / width)
 layout(location = 4) in vec4 aFrameRect; // xy: top-left UV of the flipbook frame, zw: its UV size
+layout(location = 5) in float aRotation; // radians, counter-clockwise on screen
 
 out vec2 vTexCoord;
 out vec4 vColor;
@@ -40,6 +42,10 @@ void main()
     float speed = length(viewVelocity);
     float planarSpeed = length(viewVelocity.xy);
     vec2 axisX = planarSpeed > 1e-6 ? viewVelocity.xy / planarSpeed : vec2(1.0, 0.0);
+    // Turn the quad on the view plane.
+    float c = cos(aRotation);
+    float s = sin(aRotation);
+    axisX = vec2(c * axisX.x - s * axisX.y, s * axisX.x + c * axisX.y);
     vec2 axisY = vec2(-axisX.y, axisX.x);
 
     // Flying towards or away from the camera foreshortens the streak.
@@ -217,6 +223,7 @@ bool ParticleRenderer::Init(rhi::IDevice& device)
         { .location = 2, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 1, .offset = offsetof(InstanceData, color) },
         { .location = 3, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, vx) },
         { .location = 4, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, u0) },
+        { .location = 5, .format = rhi::Format::R32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, rotation) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
         { .name = "FrameConstants", .slot = kFrameConstantsSlot },
@@ -293,8 +300,9 @@ void ParticleRenderer::Shutdown()
     m_device = nullptr;
 }
 
-void ParticleRenderer::BeginFrame()
+void ParticleRenderer::BeginFrame(const Matrix4x4& view)
 {
+    m_view = view;
     m_instanceData.clear();
     m_batches.clear();
     ReleaseUnusedTextures();
@@ -347,8 +355,13 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
             .v0 = static_cast<float>(frame / layout.columns) * layout.frameV,
             .du = layout.frameU,
             .dv = layout.frameV,
+            .rotation = alignToVelocity ? 0.0f : particles.rotation[i],
             .color = PackRGBA8(particles.color[i]),
         });
+    }
+    if (renderer.blendMode == BlendMode::AlphaBlend)
+    {
+        SortBackToFront(firstInstance);
     }
 
     if (!m_batches.empty() && m_batches.back().blendMode == renderer.blendMode && m_batches.back().texture == texture)
@@ -447,6 +460,15 @@ rhi::TextureHandle ParticleRenderer::GetTexture(const std::shared_ptr<const Imag
     }
     m_textures.push_back({ image, handle });
     return handle ? handle : m_defaultTexture;
+}
+
+void ParticleRenderer::SortBackToFront(uint32_t firstInstance)
+{
+    // The camera looks along -Z in view space: the farthest instance has the lowest view z.
+    const auto viewDepth = [this](const InstanceData& instance) {
+        return m_view.TransformPoint({ instance.x, instance.y, instance.z }).z;
+    };
+    std::ranges::sort(m_instanceData.begin() + firstInstance, m_instanceData.end(), std::less{}, viewDepth);
 }
 
 void ParticleRenderer::ReleaseUnusedTextures()

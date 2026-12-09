@@ -7,6 +7,9 @@
 #include "particles/scene/Scene.h"
 #include "render/FrameConstants.h"
 
+#include <algorithm>
+#include <vector>
+
 namespace particles {
 
 namespace {
@@ -47,20 +50,6 @@ void Renderer::Shutdown()
 
 RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
 {
-    // Collect: every emitter of every particle system, in scene order.
-    m_particleRenderer.BeginFrame();
-    for (const auto& object : scene.GetObjects())
-    {
-        if (const auto* particleSystem = object->GetComponent<ParticleSystemComponent>())
-        {
-            const Matrix4x4 systemToWorld = object->GetWorldMatrix();
-            for (const EmitterInstance& emitter : particleSystem->GetInstance().GetEmitters())
-            {
-                m_particleRenderer.Submit(emitter, systemToWorld);
-            }
-        }
-    }
-
     rhi::ICommandList* commands = m_device.BeginFrame();
     if (commands == nullptr)
     {
@@ -69,6 +58,37 @@ RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
 
     const FrameConstants constants = ComputeFrameConstants(scene);
     m_device.UpdateBuffer(m_frameConstants, 0, &constants, sizeof(constants));
+
+    // Collect every emitter of every particle system. Systems go from the farthest to the
+    // nearest (by the view depth of their object), so alpha-blended systems in front cover
+    // the ones behind; within a system, emitters keep their order.
+    struct SystemToDraw
+    {
+        float viewDepth = 0.0f;
+        const ParticleSystemComponent* component = nullptr;
+        Matrix4x4 systemToWorld;
+    };
+    std::vector<SystemToDraw> systems;
+    for (const auto& object : scene.GetObjects())
+    {
+        if (const auto* particleSystem = object->GetComponent<ParticleSystemComponent>())
+        {
+            const Matrix4x4 systemToWorld = object->GetWorldMatrix();
+            const float viewDepth = constants.view.TransformPoint(systemToWorld.GetColumn(3)).z;
+            systems.push_back({ viewDepth, particleSystem, systemToWorld });
+        }
+    }
+    // The camera looks along -Z in view space: the farthest system has the lowest view z.
+    std::ranges::stable_sort(systems, {}, &SystemToDraw::viewDepth);
+
+    m_particleRenderer.BeginFrame(constants.view);
+    for (const SystemToDraw& system : systems)
+    {
+        for (const EmitterInstance& emitter : system.component->GetInstance().GetEmitters())
+        {
+            m_particleRenderer.Submit(emitter, system.systemToWorld);
+        }
+    }
 
     commands->BeginRenderPass({
         .colorLoadOp = rhi::LoadOp::Clear,

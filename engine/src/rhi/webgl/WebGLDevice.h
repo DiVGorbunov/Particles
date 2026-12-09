@@ -24,6 +24,10 @@ public:
     WebGLDevice();
     ~WebGLDevice() override;
 
+    // Owns the GL context and every GL object: never copied or moved.
+    WebGLDevice(const WebGLDevice&) = delete;
+    WebGLDevice& operator=(const WebGLDevice&) = delete;
+
     bool Init(const DeviceDesc& desc) override;
     void Shutdown() override;
 

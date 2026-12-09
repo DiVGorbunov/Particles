@@ -1,5 +1,6 @@
 #pragma once
 
+#include "particles/core/Matrix.h"
 #include "particles/rhi/Handle.h"
 #include "particles/simulation/ParticleSystemAsset.h"
 
@@ -12,7 +13,6 @@ namespace particles {
 
 class EmitterInstance;
 struct Image;
-struct Matrix4x4;
 
 namespace rhi {
 class ICommandList;
@@ -22,7 +22,12 @@ class IDevice;
 // Draws particles as camera-facing textured quads: one static quad, one instance per particle.
 // - The sprite texture comes from the emitter's renderer desc (a soft dot when it has none),
 //   and a flipbook texture is played frame by frame as the particle ages.
-// - With velocity alignment, a quad follows the particle's velocity and is stretched along it.
+// - Camera-aligned quads are turned on screen by the particle's rotation.
+// - With velocity alignment, a quad follows the particle's velocity and is stretched along it;
+//   the rotation is not used then.
+// - Alpha blending depends on draw order, so the particles of an alpha-blended emitter are
+//   drawn back to front. Emitters are drawn in the order they are submitted (Renderer
+//   submits particle systems from the farthest to the nearest).
 // Emitters submitted during a frame share one dynamic instance buffer; consecutive emitters
 // with the same blend mode and texture are merged into one draw call.
 class ParticleRenderer
@@ -38,8 +43,9 @@ public:
     void Shutdown();
 
     // Per frame: BeginFrame, Submit every emitter, then Draw inside the render pass.
+    // `view` is the frame's world -> view matrix (it orders alpha-blended particles);
     // `systemToWorld` is the world matrix of the particle system's scene object.
-    void BeginFrame();
+    void BeginFrame(const Matrix4x4& view);
     void Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld);
     void Draw(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
 
@@ -61,7 +67,8 @@ private:
         float v0 = 0.0f;
         float du = 1.0f;
         float dv = 1.0f;
-        uint32_t color = 0; // RGBA8
+        float rotation = 0.0f; // radians, counter-clockwise on screen
+        uint32_t color = 0;    // RGBA8
     };
 
     struct Batch
@@ -85,6 +92,9 @@ private:
     // The texture to draw `image` with: its GPU copy, or the default dot if there is none.
     rhi::TextureHandle GetTexture(const std::shared_ptr<const Image>& image);
     void ReleaseUnusedTextures();
+    // Orders the instances from `firstInstance` to the end by distance from the camera,
+    // farthest first.
+    void SortBackToFront(uint32_t firstInstance);
 
     rhi::IDevice* m_device = nullptr;
 
@@ -98,6 +108,7 @@ private:
 
     std::vector<CachedTexture> m_textures;
 
+    Matrix4x4 m_view;
     uint32_t m_instanceCapacity = 0;
     std::vector<InstanceData> m_instanceData;
     std::vector<Batch> m_batches;

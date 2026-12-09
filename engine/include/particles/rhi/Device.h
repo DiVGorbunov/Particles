@@ -21,6 +21,13 @@ class IDevice
 public:
     virtual ~IDevice() = default;
 
+    IDevice(const IDevice&) = delete;
+    IDevice& operator=(const IDevice&) = delete;
+
+protected:
+    IDevice() = default;
+
+public:
     virtual bool Init(const DeviceDesc& desc) = 0;
     virtual void Shutdown() = 0;
 

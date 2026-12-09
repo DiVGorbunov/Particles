@@ -4,7 +4,7 @@
 
 #include <QWidget>
 
-#include <deque>
+#include <list>
 #include <vector>
 
 class ParameterTable;
@@ -23,8 +23,9 @@ class Scene;
 //   tree        system > emitter > Renderer and Spawn / Initialize / Update > modules
 //               (a module's check box enables or disables it);
 //   properties  the selected node's parameters as a table of editor widgets;
-//   buttons     add an emitter, add a module, remove the selection, restart a system;
-//               import a system from an XML file, export the selected one to XML.
+//   buttons     add a particle system to the scene, import one from an XML file, export the
+//               selected one to XML; add an emitter, add a module, remove the selection
+//               (a system leaves the scene), restart a system.
 // Edits change the assets in place, so the running systems react at once; changes that
 // invalidate running particles (emitters added or removed, capacity, simulation space)
 // restart the system.
@@ -33,7 +34,7 @@ class ParticleSystemEditor final : public QWidget
     Q_OBJECT
 
 public:
-    // `scene` receives the systems imported from files.
+    // `scene` receives the systems added or imported in the panel and loses the removed ones.
     ParticleSystemEditor(particles::Scene& scene, std::vector<EditableParticleSystem> systems,
                          QWidget* parent = nullptr);
     ~ParticleSystemEditor() override;
@@ -75,17 +76,21 @@ private:
     void AddModule(int typeIndex);
     void RemoveSelected();
     void RestartSelected();
+    void AddNewSystem();
+    void RemoveSystem(EditableParticleSystem& system);
     void ImportSystem();
     void ExportSelected();
-    void AddImportedSystem(std::shared_ptr<particles::ParticleSystemAsset> asset);
+    // Puts a system playing `asset` into the scene at a free spot and selects it.
+    EditableParticleSystem& AddSystem(std::shared_ptr<particles::ParticleSystemAsset> asset);
+    particles::Float3 FindFreePosition() const;
 
     static void Restart(EditableParticleSystem& system);
     static void ApplyPlacement(EditableParticleSystem& system);
     void Report(const QString& message);
 
     particles::Scene& m_scene;
-    std::deque<EditableParticleSystem> m_systems; // a deque: nodes point into it while it grows
-    int m_importCount = 0;
+    std::list<EditableParticleSystem> m_systems; // a list: nodes point into it while it changes
+    uint64_t m_nextSeed = 100;
     std::vector<Node> m_nodes;
     Node m_shown;      // the node whose properties are in the table
     uint32_t m_shownCapacity = 0;
@@ -96,6 +101,7 @@ private:
     QPushButton* m_addModuleButton = nullptr;
     QPushButton* m_removeButton = nullptr;
     QPushButton* m_restartButton = nullptr;
+    QPushButton* m_addSystemButton = nullptr;
     QPushButton* m_importButton = nullptr;
     QPushButton* m_exportButton = nullptr;
     QLabel* m_propertiesTitle = nullptr;

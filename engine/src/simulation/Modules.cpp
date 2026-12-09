@@ -102,6 +102,14 @@ void InitColorModule::Initialize(ParticleData& particles, uint32_t first, uint32
     }
 }
 
+void InitRotationModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+{
+    for (uint32_t i = first; i < first + count; ++i)
+    {
+        particles.rotation[i] = DegreesToRadians(random.Range(angleDegrees));
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Update
 // ---------------------------------------------------------------------------------------------
@@ -137,6 +145,26 @@ void ColorOverLifeModule::Update(ParticleData& particles, const UpdateContext& /
     for (uint32_t i = 0; i < particles.count; ++i)
     {
         particles.color[i] = particles.startColor[i] * gradient.Evaluate(particles.age[i] / particles.lifetime[i]);
+    }
+}
+
+void RotationOverLifeModule::Update(ParticleData& particles, const UpdateContext& context) const
+{
+    // Streams of ParticleRandom owned by this module.
+    constexpr uint32_t kSpeedStream = 0x524F5401;
+    constexpr uint32_t kDirectionStream = 0x524F5402;
+
+    const float minSpeed = DegreesToRadians(speedDegrees.min);
+    const float maxSpeed = DegreesToRadians(speedDegrees.max);
+    for (uint32_t i = 0; i < particles.count; ++i)
+    {
+        const uint32_t seed = particles.seed[i];
+        float speed = minSpeed + (maxSpeed - minSpeed) * ParticleRandom(seed, kSpeedStream);
+        if (randomDirection && ParticleRandom(seed, kDirectionStream) < 0.5f)
+        {
+            speed = -speed;
+        }
+        particles.rotation[i] += speed * curve.Evaluate(particles.age[i] / particles.lifetime[i]) * context.deltaTime;
     }
 }
 
@@ -212,6 +240,11 @@ void InitColorModule::Reflect(ParameterVisitor& visitor)
     visitor.ColorValue({ "colorB", "Color B" }, colorB);
 }
 
+void InitRotationModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Range({ "angle", "Angle (degrees)" }, angleDegrees, { -360.0f, 360.0f, 1.0f });
+}
+
 void GravityModule::Reflect(ParameterVisitor& visitor)
 {
     visitor.Vector({ "acceleration", "Acceleration" }, acceleration, { -50.0f, 50.0f, 0.1f });
@@ -230,6 +263,13 @@ void SizeOverLifeModule::Reflect(ParameterVisitor& visitor)
 void ColorOverLifeModule::Reflect(ParameterVisitor& visitor)
 {
     visitor.Gradient({ "gradient", "Color multiplier" }, gradient);
+}
+
+void RotationOverLifeModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Range({ "speed", "Speed (degrees/s)" }, speedDegrees, { -720.0f, 720.0f, 1.0f });
+    visitor.Bool({ "randomDirection", "Random direction" }, randomDirection);
+    visitor.Curve({ "curve", "Speed multiplier" }, curve, { -5.0f, 5.0f, 0.05f });
 }
 
 void SizeOverVelocityModule::Reflect(ParameterVisitor& visitor)
@@ -269,10 +309,12 @@ std::span<const ModuleType> GetModuleTypes()
         Describe<InitLifetimeModule>("InitLifetime"),
         Describe<InitSizeModule>("InitSize"),
         Describe<InitColorModule>("InitColor"),
+        Describe<InitRotationModule>("InitRotation"),
         Describe<GravityModule>("Gravity"),
         Describe<DragModule>("Drag"),
         Describe<SizeOverLifeModule>("SizeOverLife"),
         Describe<ColorOverLifeModule>("ColorOverLife"),
+        Describe<RotationOverLifeModule>("RotationOverLife"),
         Describe<SizeOverVelocityModule>("SizeOverVelocity"),
     };
     return types;

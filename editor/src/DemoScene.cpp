@@ -150,6 +150,186 @@ std::shared_ptr<ParticleSystemAsset> CreateFlipbookAsset()
     return asset;
 }
 
+// A column of rising smoke: alpha-blended puffs drawn with a 5x5 flipbook (256 px frames)
+// played once over each puff's life, turned to random angles and slowly spinning both ways.
+std::shared_ptr<ParticleSystemAsset> CreateSmokeAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Smoke";
+
+    EmitterAsset& smoke = asset->AddEmitter("Smoke");
+    smoke.maxParticles = 64;
+    smoke.simulationSpace = SimulationSpace::World;
+    smoke.renderer.blendMode = BlendMode::AlphaBlend;
+    smoke.renderer.texture = LoadImage(QStringLiteral(":/textures/smoke_5x5.png"));
+
+    SpriteAnimation& animation = smoke.renderer.animation;
+    animation.frameWidth = 256;
+    animation.frameHeight = 256;
+    animation.timing = SpriteAnimationTiming::OverLifetime;
+    animation.cycles = 1.0f;
+
+    smoke.AddModule<SpawnRateModule>().rate = 5.0f;
+
+    auto& cone = smoke.AddModule<ConeShapeModule>();
+    cone.angleDegrees = 15.0f;
+    cone.radius = 0.2f;
+    cone.speed = { 0.6f, 0.9f };
+
+    smoke.AddModule<InitLifetimeModule>().lifetime = { 4.0f, 5.0f };
+    smoke.AddModule<InitSizeModule>().size = { 0.7f, 1.0f };
+    smoke.AddModule<InitRotationModule>().angleDegrees = { 0.0f, 360.0f };
+    auto& color = smoke.AddModule<InitColorModule>();
+    color.colorA = { 0.8f, 0.8f, 0.82f, 1.0f };
+    color.colorB = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    // Buoyancy against drag: the puffs settle to a steady rise of about 0.6 units/s.
+    smoke.AddModule<GravityModule>().acceleration = { 0.0f, 0.2f, 0.0f };
+    smoke.AddModule<DragModule>().drag = 0.35f;
+    smoke.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.5f }, { 0.35f, 1.1f }, { 1.0f, 2.0f } };
+    // Fade in quickly; the flipbook itself thins the puff out at the end.
+    smoke.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.12f, { 1.0f, 1.0f, 1.0f, 0.8f } },
+        { 0.7f, { 1.0f, 1.0f, 1.0f, 0.55f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+    auto& spin = smoke.AddModule<RotationOverLifeModule>();
+    spin.speedDegrees = { 15.0f, 45.0f };
+    spin.randomDirection = true;
+    spin.curve = { { 0.0f, 1.0f }, { 1.0f, 0.25f } };
+    return asset;
+}
+
+// Common setup of an emitter drawn with a flipbook of square frames played once over each
+// particle's life.
+EmitterAsset& AddFlipbookEmitter(ParticleSystemAsset& asset, const char* name, const QString& texture,
+                                 uint32_t frameSize, BlendMode blendMode, uint32_t maxParticles)
+{
+    EmitterAsset& emitter = asset.AddEmitter(name);
+    emitter.maxParticles = maxParticles;
+    emitter.simulationSpace = SimulationSpace::World;
+    emitter.renderer.blendMode = blendMode;
+    emitter.renderer.texture = LoadImage(texture);
+    SpriteAnimation& animation = emitter.renderer.animation;
+    animation.frameWidth = frameSize;
+    animation.frameHeight = frameSize;
+    animation.timing = SpriteAnimationTiming::OverLifetime;
+    animation.cycles = 1.0f;
+    return emitter;
+}
+
+// An explosion every 2.5 s from an 8x6 flipbook (fire turning into dark smoke, so alpha
+// blended): one big fireball and a few smaller ones thrown out around it.
+std::shared_ptr<ParticleSystemAsset> CreateExplosionAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Explosion";
+    const QString texture = QStringLiteral(":/textures/explosion_8x6.png");
+
+    EmitterAsset& core = AddFlipbookEmitter(*asset, "Core", texture, 192, BlendMode::AlphaBlend, 4);
+    auto& coreBurst = core.AddModule<SpawnBurstModule>();
+    coreBurst.time = 0.3f;
+    coreBurst.count = 1;
+    coreBurst.interval = 2.5f;
+    core.AddModule<SphereShapeModule>().speed = 0.0f;
+    core.AddModule<InitLifetimeModule>().lifetime = 1.8f;
+    core.AddModule<InitSizeModule>().size = { 2.4f, 2.6f };
+    core.AddModule<InitRotationModule>();
+    core.AddModule<GravityModule>().acceleration = { 0.0f, 0.4f, 0.0f };
+    core.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.6f }, { 0.25f, 1.0f }, { 1.0f, 1.25f } };
+
+    EmitterAsset& puffs = AddFlipbookEmitter(*asset, "Puffs", texture, 192, BlendMode::AlphaBlend, 16);
+    auto& puffBurst = puffs.AddModule<SpawnBurstModule>();
+    puffBurst.time = 0.35f;
+    puffBurst.count = 5;
+    puffBurst.interval = 2.5f;
+    auto& sphere = puffs.AddModule<SphereShapeModule>();
+    sphere.radius = 0.3f;
+    sphere.surfaceOnly = true;
+    sphere.speed = { 0.8f, 1.5f };
+    puffs.AddModule<InitLifetimeModule>().lifetime = { 1.2f, 1.6f };
+    puffs.AddModule<InitSizeModule>().size = { 0.9f, 1.3f };
+    puffs.AddModule<InitRotationModule>();
+    puffs.AddModule<DragModule>().drag = 2.0f;
+    puffs.AddModule<GravityModule>().acceleration = { 0.0f, 0.5f, 0.0f };
+    puffs.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.6f }, { 0.3f, 1.0f }, { 1.0f, 1.3f } };
+    auto& spin = puffs.AddModule<RotationOverLifeModule>();
+    spin.speedDegrees = { 20.0f, 60.0f };
+    spin.randomDirection = true;
+    return asset;
+}
+
+// A bright fiery blast every 2 s from a 5x4 flipbook, drawn additively: one large blast
+// and smaller ones flying apart.
+std::shared_ptr<ParticleSystemAsset> CreateFireballAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Fireball";
+    const QString texture = QStringLiteral(":/textures/fireball_5x4.png");
+
+    EmitterAsset& blast = AddFlipbookEmitter(*asset, "Blast", texture, 192, BlendMode::Additive, 4);
+    auto& blastBurst = blast.AddModule<SpawnBurstModule>();
+    blastBurst.time = 1.0f;
+    blastBurst.count = 1;
+    blastBurst.interval = 2.0f;
+    blast.AddModule<SphereShapeModule>().speed = 0.0f;
+    blast.AddModule<InitLifetimeModule>().lifetime = 1.2f;
+    blast.AddModule<InitSizeModule>().size = { 2.0f, 2.2f };
+    blast.AddModule<InitRotationModule>();
+    blast.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.7f }, { 0.3f, 1.0f }, { 1.0f, 1.15f } };
+
+    EmitterAsset& sparks = AddFlipbookEmitter(*asset, "Fragments", texture, 192, BlendMode::Additive, 16);
+    auto& sparkBurst = sparks.AddModule<SpawnBurstModule>();
+    sparkBurst.time = 1.05f;
+    sparkBurst.count = 4;
+    sparkBurst.interval = 2.0f;
+    auto& sphere = sparks.AddModule<SphereShapeModule>();
+    sphere.radius = 0.2f;
+    sphere.surfaceOnly = true;
+    sphere.speed = { 1.0f, 1.6f };
+    sparks.AddModule<InitLifetimeModule>().lifetime = { 0.8f, 1.1f };
+    sparks.AddModule<InitSizeModule>().size = { 0.7f, 1.0f };
+    sparks.AddModule<InitRotationModule>();
+    sparks.AddModule<DragModule>().drag = 2.5f;
+    auto& spin = sparks.AddModule<RotationOverLifeModule>();
+    spin.speedDegrees = { 30.0f, 90.0f };
+    spin.randomDirection = true;
+    return asset;
+}
+
+// A campfire: flame tongues from an 8x8 flipbook rising from a small disk, drawn additively
+// (so overlapping tongues are kept faint and orange, or they add up to white) and kept
+// nearly upright.
+std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Fire";
+
+    EmitterAsset& flames =
+        AddFlipbookEmitter(*asset, "Flames", QStringLiteral(":/textures/flame_8x8.png"), 192, BlendMode::Additive, 64);
+    flames.AddModule<SpawnRateModule>().rate = 14.0f;
+    auto& cone = flames.AddModule<ConeShapeModule>();
+    cone.angleDegrees = 8.0f;
+    cone.radius = 0.25f;
+    cone.speed = { 0.3f, 0.6f };
+    flames.AddModule<InitLifetimeModule>().lifetime = { 0.8f, 1.2f };
+    flames.AddModule<InitSizeModule>().size = { 1.6f, 2.1f };
+    flames.AddModule<InitRotationModule>().angleDegrees = { -12.0f, 12.0f };
+    auto& color = flames.AddModule<InitColorModule>();
+    color.colorA = { 1.0f, 0.7f, 0.45f, 1.0f };
+    color.colorB = { 1.0f, 0.88f, 0.65f, 1.0f };
+    flames.AddModule<GravityModule>().acceleration = { 0.0f, 0.8f, 0.0f };
+    flames.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.7f }, { 0.3f, 1.0f }, { 1.0f, 0.6f } };
+    flames.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.15f, { 1.0f, 1.0f, 1.0f, 0.75f } },
+        { 0.7f, { 1.0f, 1.0f, 1.0f, 0.55f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+    return asset;
+}
+
 } // namespace
 
 std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
@@ -173,9 +353,14 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
         object.SetLocalTransform({ .position = position });
         add(object, std::move(asset), seed);
     };
-    place("Sparks", { -3.75f, 0.0f, 0.0f }, CreateSparksAsset(), 1);
-    place("Streaks", { -1.25f, 0.0f, 0.0f }, CreateStreaksAsset(), 2);
-    place("Burst", { 1.25f, 1.25f, 0.0f }, CreateBurstAsset(), 3);
-    place("Flipbook", { 3.75f, 1.0f, 0.0f }, CreateFlipbookAsset(), 4);
+    place("Sparks", { -5.0f, 0.0f, 0.0f }, CreateSparksAsset(), 1);
+    place("Streaks", { -2.5f, 0.0f, 0.0f }, CreateStreaksAsset(), 2);
+    place("Burst", { 0.0f, 1.25f, 0.0f }, CreateBurstAsset(), 3);
+    place("Flipbook", { 2.5f, 1.0f, 0.0f }, CreateFlipbookAsset(), 4);
+    place("Smoke", { 5.0f, 0.0f, 0.0f }, CreateSmokeAsset(), 5);
+    // A second row behind, between and above the first, for the fire flipbooks.
+    place("Explosion", { -3.75f, 2.5f, -4.0f }, CreateExplosionAsset(), 6);
+    place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
+    place("Fireball", { 3.75f, 2.5f, -4.0f }, CreateFireballAsset(), 8);
     return systems;
 }

@@ -106,6 +106,11 @@ void EmitterInstance::SpawnParticles(uint32_t requested, const Transform& emitte
         return;
     }
 
+    for (uint32_t i = first; i < first + added; ++i)
+    {
+        particles.seed[i] = m_random.NextUInt();
+    }
+
     for (const auto& module : m_asset->initializeModules)
     {
         if (module->IsEnabled())

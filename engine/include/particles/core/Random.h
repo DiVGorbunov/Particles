@@ -52,4 +52,18 @@ private:
     uint64_t m_state = 0;
 };
 
+// A stable random value in [0, 1) for a particle's seed (ParticleData::seed). Different
+// `stream`s give independent values for the same seed: each module uses its own streams.
+constexpr float ParticleRandom(uint32_t seed, uint32_t stream)
+{
+    // Murmur3 finalizer over the seed mixed with the stream.
+    uint32_t hash = seed ^ (stream * 0x9E3779B9u);
+    hash ^= hash >> 16;
+    hash *= 0x85EBCA6Bu;
+    hash ^= hash >> 13;
+    hash *= 0xC2B2AE35u;
+    hash ^= hash >> 16;
+    return static_cast<float>(hash >> 8) * (1.0f / 16777216.0f);
+}
+
 } // namespace particles

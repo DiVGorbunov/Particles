@@ -37,6 +37,10 @@ qt_add_resources(particles_editor "demo_assets"
     PREFIX "/"
     BASE assets
     FILES
+        assets/textures/explosion_8x6.png
+        assets/textures/fireball_5x4.png
+        assets/textures/flame_8x8.png
+        assets/textures/smoke_5x5.png
         assets/textures/teal_burst_8x8.jpg
 )
 

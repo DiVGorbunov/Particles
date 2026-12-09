@@ -22,6 +22,9 @@
 #include <QVBoxLayout>
 #include <QtDebug>
 
+#include <algorithm>
+#include <iterator>
+
 using namespace particles;
 
 namespace {
@@ -117,7 +120,7 @@ ParticleSystemEditor::ParticleSystemEditor(Scene& scene, std::vector<EditablePar
     m_addModuleButton = new QPushButton(tr("+ Module"), this);
     m_addModuleButton->setToolTip(tr("Add a module (component) to the selected emitter"));
     m_removeButton = new QPushButton(tr("Remove"), this);
-    m_removeButton->setToolTip(tr("Remove the selected emitter or module"));
+    m_removeButton->setToolTip(tr("Remove the selected particle system (from the scene), emitter or module"));
     m_restartButton = new QPushButton(tr("Restart"), this);
     m_restartButton->setToolTip(tr("Restart the selected particle system"));
     for (QPushButton* button : { m_addEmitterButton, m_addModuleButton, m_removeButton, m_restartButton })
@@ -132,6 +135,10 @@ ParticleSystemEditor::ParticleSystemEditor(Scene& scene, std::vector<EditablePar
     // Files.
     auto* fileButtons = new QHBoxLayout();
     fileButtons->setSpacing(4);
+    m_addSystemButton = new QPushButton(tr("+ System"), this);
+    m_addSystemButton->setToolTip(tr("Add a new particle system with one emitter to the scene"));
+    fileButtons->addWidget(m_addSystemButton);
+    connect(m_addSystemButton, &QPushButton::clicked, this, &ParticleSystemEditor::AddNewSystem);
     m_importButton = new QPushButton(tr("Import..."), this);
     m_importButton->setToolTip(tr("Add a particle system from an XML file to the scene"));
     m_exportButton = new QPushButton(tr("Export..."), this);
@@ -400,7 +407,8 @@ void ParticleSystemEditor::UpdateButtons()
     const bool hasEmitter = node && node->emitter;
     m_addEmitterButton->setEnabled(node != nullptr || !m_systems.empty());
     m_addModuleButton->setEnabled(hasEmitter);
-    m_removeButton->setEnabled(node && (node->kind == NodeKind::Emitter || node->kind == NodeKind::Module));
+    m_removeButton->setEnabled(node && (node->kind == NodeKind::System || node->kind == NodeKind::Emitter ||
+                                        node->kind == NodeKind::Module));
     m_restartButton->setEnabled(node != nullptr);
     m_exportButton->setEnabled(node != nullptr);
 }
@@ -473,7 +481,7 @@ void ParticleSystemEditor::AddModule(int typeIndex)
 void ParticleSystemEditor::RemoveSelected()
 {
     const Node* selected = GetSelectedNode();
-    if (!selected || (selected->kind != NodeKind::Emitter && selected->kind != NodeKind::Module))
+    if (!selected || selected->kind == NodeKind::Renderer || selected->kind == NodeKind::Stage)
     {
         return;
     }
@@ -483,7 +491,11 @@ void ParticleSystemEditor::RemoveSelected()
     m_table->Clear();
     m_shown = {};
 
-    if (node.kind == NodeKind::Module)
+    if (node.kind == NodeKind::System)
+    {
+        RemoveSystem(*node.system);
+    }
+    else if (node.kind == NodeKind::Module)
     {
         const QString name = ToQString(node.module->GetTypeName());
         node.emitter->RemoveModule(node.module);
@@ -561,7 +573,7 @@ void ParticleSystemEditor::ImportSystem()
             }
             const QString name = ToQString(result.asset->name);
             const qsizetype emitters = static_cast<qsizetype>(result.asset->emitters.size());
-            AddImportedSystem(std::move(result.asset));
+            AddSystem(std::move(result.asset));
 
             QString message = tr("Imported '%1' from %2: %n emitter(s)", nullptr, static_cast<int>(emitters))
                                   .arg(name, fileName);
@@ -576,30 +588,124 @@ void ParticleSystemEditor::ImportSystem()
         this);
 }
 
-void ParticleSystemEditor::AddImportedSystem(std::shared_ptr<ParticleSystemAsset> asset)
-{
-    // Imported systems go into a second row in front of the demo row, four per row.
-    const int slot = m_importCount++;
-    const Float3 position = { -3.75f + 2.5f * static_cast<float>(slot % 4), 0.0f,
-                              2.5f + 2.5f * static_cast<float>(slot / 4) };
+// ---------------------------------------------------------------------------------------------
+// Systems in the scene
+// ---------------------------------------------------------------------------------------------
 
+void ParticleSystemEditor::AddNewSystem()
+{
+    // A unique "Particle System N" name among the systems in the panel.
+    std::string name;
+    for (int index = 1;; ++index)
+    {
+        name = "Particle System " + std::to_string(index);
+        if (std::ranges::none_of(m_systems, [&name](const EditableParticleSystem& s) { return s.name == name; }))
+        {
+            break;
+        }
+    }
+
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = name;
+    FillDefaultEmitter(asset->AddEmitter("Emitter 1"));
+
+    const EditableParticleSystem& system = AddSystem(std::move(asset));
+    Report(tr("Added particle system '%1' at (%2, %3, %4)")
+               .arg(ToQString(system.name))
+               .arg(system.position.x)
+               .arg(system.position.y)
+               .arg(system.position.z));
+}
+
+EditableParticleSystem& ParticleSystemEditor::AddSystem(std::shared_ptr<ParticleSystemAsset> asset)
+{
     if (asset->name.empty())
     {
-        asset->name = "Imported";
+        asset->name = "Particle System";
     }
+    const Float3 position = FindFreePosition();
     SceneObject& object = m_scene.CreateObject(asset->name);
     object.SetLocalTransform({ .position = position });
 
     EditableParticleSystem& system = m_systems.emplace_back();
     system.object = &object;
-    system.component =
-        &object.AddComponent<ParticleSystemComponent>(asset, static_cast<uint64_t>(100 + m_systems.size()));
+    system.component = &object.AddComponent<ParticleSystemComponent>(asset, m_nextSeed++);
     system.asset = std::move(asset);
     system.name = system.asset->name;
     system.position = position;
 
     const Node select{ NodeKind::System, &system };
     RebuildTree(&select);
+    return system;
+}
+
+Float3 ParticleSystemEditor::FindFreePosition() const
+{
+    // Rows of five in front of the demo row (z = 0), on its columns: the first spot no
+    // system stands near.
+    for (int slot = 0;; ++slot)
+    {
+        const Float3 position = { -5.0f + 2.5f * static_cast<float>(slot % 5), 0.0f,
+                                  2.5f + 2.5f * static_cast<float>(slot / 5) };
+        const bool taken = std::ranges::any_of(m_systems, [&position](const EditableParticleSystem& system) {
+            return Length(system.object->GetWorldTransform().position - position) < 1.0f;
+        });
+        if (!taken)
+        {
+            return position;
+        }
+    }
+}
+
+void ParticleSystemEditor::RemoveSystem(EditableParticleSystem& system)
+{
+    const QString name = ToQString(system.name);
+
+    // The neighbour to select afterwards: the next system, else the previous one.
+    auto it = std::ranges::find_if(m_systems, [&system](const EditableParticleSystem& s) { return &s == &system; });
+    EditableParticleSystem* neighbour = nullptr;
+    if (it != m_systems.end() && std::next(it) != m_systems.end())
+    {
+        neighbour = &*std::next(it);
+    }
+    else if (it != m_systems.begin())
+    {
+        neighbour = &*std::prev(it);
+    }
+
+    // Destroying the object destroys its children too: drop every system in that subtree.
+    SceneObject* root = system.object;
+    const auto inSubtree = [root](const EditableParticleSystem& s) {
+        for (const SceneObject* object = s.object; object; object = object->GetParent())
+        {
+            if (object == root)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (neighbour && inSubtree(*neighbour))
+    {
+        neighbour = nullptr; // a child of the removed object goes too: select nothing
+    }
+    const size_t removed = std::erase_if(m_systems, inSubtree);
+    m_scene.DestroyObject(*root);
+
+    Report(removed > 1 ? tr("Removed particle system '%1' and %n child system(s) from the scene", nullptr,
+                            static_cast<int>(removed - 1))
+                             .arg(name)
+                       : tr("Removed particle system '%1' from the scene").arg(name));
+
+    if (neighbour)
+    {
+        const Node select{ NodeKind::System, neighbour };
+        RebuildTree(&select);
+    }
+    else
+    {
+        RebuildTree();
+    }
 }
 
 void ParticleSystemEditor::ExportSelected()

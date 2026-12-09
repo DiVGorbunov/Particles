@@ -100,6 +100,18 @@ public:
     void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
 };
 
+// A random sprite angle between the two values, counter-clockwise on screen. Rotation turns
+// camera-aligned sprites only: velocity-aligned ones follow their flight.
+class InitRotationModule final : public InitializeModule
+{
+public:
+    FloatRange angleDegrees = { 0.0f, 360.0f };
+
+    void Reflect(ParameterVisitor& visitor) override;
+    std::string_view GetTypeName() const override { return "Initial Rotation"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+};
+
 // ---------------------------------------------------------------------------------------------
 // Update
 // ---------------------------------------------------------------------------------------------
@@ -145,6 +157,22 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Color Over Life"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+};
+
+// Spins sprites: each particle turns at its own speed, picked between the two values once
+// for its life (degrees per second, counter-clockwise), and scaled over the life by `curve`.
+// With `randomDirection`, about half of the particles spin the other way.
+//   rotation += speed * curve(age / lifetime) * dt
+class RotationOverLifeModule final : public UpdateModule
+{
+public:
+    FloatRange speedDegrees = { 90.0f, 90.0f };
+    bool randomDirection = false;
+    FloatCurve curve = { { 0.0f, 1.0f }, { 1.0f, 1.0f } };
+
+    void Reflect(ParameterVisitor& visitor) override;
+    std::string_view GetTypeName() const override { return "Rotation Over Life"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
 };
 

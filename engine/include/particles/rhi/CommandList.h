@@ -18,6 +18,13 @@ class ICommandList
 public:
     virtual ~ICommandList() = default;
 
+    ICommandList(const ICommandList&) = delete;
+    ICommandList& operator=(const ICommandList&) = delete;
+
+protected:
+    ICommandList() = default;
+
+public:
     virtual void BeginRenderPass(const RenderPassDesc& desc) = 0;
     virtual void EndRenderPass() = 0;
 
