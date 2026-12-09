@@ -1,104 +1,105 @@
 # Particles
 
-Редактор систем частиц: движок на C++20, UI на Qt 6, рендер — WebGL 2.0 в вебе и DirectX 12 на десктопе.
+A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on the web and DirectX 12 on the desktop.
 
-## Текущее состояние
+## Current state
 
-- движок `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), сцена, RHI, рендерер и CPU-симуляция частиц;
-- сцена из объектов с компонентами; система частиц — компонент `ParticleSystemComponent`, камера — `CameraComponent`;
-- 3D-вид: перспективная камера, частицы-billboard'ы, опорная сетка на плоскости XZ;
-- навигация во viewport мышью: правая кнопка — вращение вокруг точки, левая — сдвиг вдоль осей камеры, колесо — приближение;
-- модель эмиттера из модулей по стадиям Spawn / Initialize / Update, данные частиц в SoA, детерминированный RNG;
-- RHI с бэкендом **WebGL2**: буферы, текстуры, шейдеры, пайплайны (PSO), render pass, command list, хэндлы;
-- спрайты с текстурой и покадровой анимацией (flipbook): размер кадра в пикселях, скорость в кадрах в секунду или «за время жизни»; поворот и вращение спрайтов; полупрозрачные частицы сортируются от дальних к ближним;
-- демо: восемь отдельных систем.
-  - Передний ряд вдоль X: фонтан круглых искр, вытянутые по скорости штрихи (additive), периодические вспышки (alpha blend), бирюзовые взрывы из flipbook-текстуры 8×8 и столб дыма из flipbook-текстуры 5×5 (alpha blend, клубы повёрнуты и медленно вращаются).
-  - Второй ряд сзади (z = −4): Explosion — взрыв раз в 2.5 с (flipbook 8×6, огонь переходит в тёмный дым, alpha blend; большой клуб и несколько маленьких вокруг); Fire — костёр из языков пламени (flipbook 8×8, additive); Fireball — яркая вспышка раз в 2 с (flipbook 5×4, additive, с разлетающимися осколками).
+- `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and CPU particle simulation;
+- a scene of objects with components; a particle system is a `ParticleSystemComponent`, the camera is a `CameraComponent`;
+- 3D view: a perspective camera, billboard particles, a reference grid on the XZ plane;
+- mouse navigation in the viewport: right button orbits around a point, left button pans along the camera axes, the wheel zooms;
+- an emitter model built from modules in Spawn / Initialize / Update stages, particle data in SoA, a deterministic RNG;
+- an RHI with a **WebGL2** backend: buffers, textures, shaders, pipelines (PSO), render passes, command lists, handles;
+- textured sprites with frame-by-frame (flipbook) animation: frame size in pixels, speed in frames per second or "over lifetime"; sprite rotation and spin; alpha-blended particles are sorted back to front;
+- the demo: eight separate systems.
+  - Front row along X: a fountain of round sparks, velocity-stretched streaks (additive), periodic bursts (alpha blend), cyan explosions from an 8×8 flipbook texture, and a column of smoke from a 5×5 flipbook texture (alpha blend, the puffs are turned and spin slowly).
+  - Second row behind it (z = −4): Explosion, a blast every 2.5 s (8×6 flipbook, fire turning into dark smoke, alpha blend; one big puff with a few small ones around it); Fire, a campfire of flame tongues (8×8 flipbook, additive); Fireball, a bright flash every 2 s (5×4 flipbook, additive, with flying fragments).
 
-  Частицы рисуются инстансингом;
-  - листы `explosion_8x6.png`, `fireball_5x4.png`, `flame_8x8.png` переложены на ровную сетку кадров по 192 px. Почти прозрачным пикселям дан цвет соседнего огня (размытие с весом по альфе): в исходниках там белый фон, и он давал бы светлую кайму;
-  - текстура дыма `editor/assets/textures/smoke_5x5.png` (1280×1280, кадры 256 px) — исходный лист дыма, переложенный на ровную сетку: в исходнике шаг кадров около 295 px, а цвет был домножен на альфу. Цвет переведён в обычную (straight) альфу и сделан серым, а в прозрачных пикселях стоит средний серый, чтобы при фильтрации и в мипах не появлялась тёмная кайма;
-- эмиттер можно сдвинуть и повернуть внутри системы, чтобы собирать эффект из эмиттеров в разных местах;
-- редактор `particles_editor` на Qt Widgets (собирается через Qt for WebAssembly): слева панель систем частиц — дерево эмиттеров и модулей, таблица параметров выбранного узла, добавление и удаление систем в сцене, эмиттеров и модулей, выбор текстуры с диска, импорт и экспорт системы в XML; правки видны во viewport сразу;
-- бэкенд **DX12** пока не реализован: CMake явно сообщает об этом при конфигурации под Windows.
+  Particles are drawn with instancing.
+- demo textures:
+  - the sheets `explosion_8x6.png`, `fireball_5x4.png` and `flame_8x8.png` are repacked onto an even grid of 192 px frames. Nearly transparent pixels take the colour of the nearby fire (an alpha-weighted blur): the source sheets have a white background there, which would show up as a light fringe;
+  - the smoke texture `editor/assets/textures/smoke_5x5.png` (1280×1280, 256 px frames) is the source smoke sheet repacked onto an even grid: the source frame step is about 295 px and its colour was premultiplied by alpha. The colour is converted to straight alpha and made grey, and transparent pixels hold the average grey, so no dark fringe appears with filtering and in mips;
+- an emitter can be offset and rotated inside its system, so an effect can be assembled from emitters in different places;
+- `particles_editor` on Qt Widgets (built with Qt for WebAssembly): a particle system panel on the left with a tree of emitters and modules, a parameter table for the selected node, adding and removing systems in the scene, emitters and modules, picking a texture from disk, importing and exporting a system as XML; edits show up in the viewport immediately;
+- the **DX12** backend is not implemented yet: CMake says so explicitly when configuring for Windows.
 
-## Архитектура
+## Architecture
 
 ```
-editor/  (Qt)                engine/  (без Qt, статическая библиотека)
+editor/  (Qt)                engine/  (no Qt, static library)
 ┌───────────────────┐        ┌────────────────────────────────────────────────┐
 │ main.cpp          │        │ core/Engine        Init / Tick / Shutdown      │
 │ DemoScene ────────┼───────►│   ├─ scene/Scene                               │
-│ ViewportInput     │        │   │    └─ SceneObject (transform, иерархия)    │
+│ ViewportInput     │        │   │    └─ SceneObject (transform, hierarchy)   │
 │  └─ ViewportCamera│        │   │         ├─ ParticleSystemComponent         │
 │     Controller ───┼───────►│   │         │    └─ simulation/ (CPU)          │
 │ EngineHost ───────┼───────►│   │         └─ CameraComponent                 │
-│  rAF / QTimer     │        │   └─ render/Renderer   проходы кадра           │
+│  rAF / QTimer     │        │   └─ render/Renderer   frame passes            │
 │ MainWindow (UI)   │        │        ├─ render/GridRenderer                  │
 └───────────────────┘        │        └─ render/ParticleRenderer              │
-                             │ rhi/  IDevice, ICommandList, хэндлы            │
-                             │   ├─ rhi/webgl  WebGLDevice    ← сейчас        │
-                             │   └─ rhi/dx12   DX12Device     ← далее         │
+                             │ rhi/  IDevice, ICommandList, handles           │
+                             │   ├─ rhi/webgl  WebGLDevice    ← now           │
+                             │   └─ rhi/dx12   DX12Device     ← next          │
                              └────────────────────────────────────────────────┘
 ```
 
-Слои: **Engine → Scene / Renderer → RHI → бэкенд**. Выше RHI код не знает, какой графический API под ним.
+Layers: **Engine → Scene / Renderer → RHI → backend**. Code above the RHI does not know which graphics API is underneath.
 
-### Сцена (`engine/include/particles/scene`)
+### Scene (`engine/include/particles/scene`)
 
-- **`Scene`** владеет объектами и обновляет их каждый тик.
-- **`SceneObject`** — имя, локальный `Transform` (позиция, кватернион, равномерный масштаб), родитель и дети, набор компонентов.
-- **`Component`** — поведение, прикреплённое к объекту. Система частиц — это компонент `ParticleSystemComponent`, а не наследник `SceneObject`: так к одному объекту можно добавить и частицы, и что-то ещё.
-- **Место в сцене как матрица:** `Transform::ToMatrix()`, `SceneObject::GetLocalMatrix()` / `GetWorldMatrix()` (`Matrix4x4` в `core/Matrix.h`).
-- **`CameraComponent`** — камера в позиции и с поворотом своего объекта. Настройки проекции (`CameraProjection`): вертикальный FOV 60°, near 0.05, far 500; соотношение сторон берётся из viewport. `GetViewMatrix()` — обратная мировая матрица объекта, `GetProjectionMatrix()` — перспектива. Сцена рисуется из первой камеры (`Scene::FindCamera()`).
+- **`Scene`** owns the objects and updates them every tick.
+- **`SceneObject`**: a name, a local `Transform` (position, quaternion, uniform scale), a parent and children, a set of components.
+- **`Component`**: behaviour attached to an object. A particle system is a `ParticleSystemComponent` component rather than a subclass of `SceneObject`, so one object can carry particles and something else as well.
+- **Placement as a matrix:** `Transform::ToMatrix()`, `SceneObject::GetLocalMatrix()` / `GetWorldMatrix()` (`Matrix4x4` in `core/Matrix.h`).
+- **`CameraComponent`**: a camera at the position and rotation of its object. Projection settings (`CameraProjection`): vertical FOV 60°, near 0.05, far 500; the aspect ratio comes from the viewport. `GetViewMatrix()` is the inverse of the object's world matrix, `GetProjectionMatrix()` is a perspective projection. The scene is drawn from the first camera (`Scene::FindCamera()`).
 
-### Соглашения о координатах
+### Coordinate conventions
 
-- Мир правосторонний, **+Y вверх**; камера смотрит вдоль своей локальной **−Z**.
-- `Matrix4x4` — для векторов-столбцов (`v' = M * v`, `A * B` применяет сначала `B`), хранится по столбцам: так же, как `mat4` в GLSL и `float4x4` в HLSL по умолчанию, поэтому копируется в константы без транспонирования.
-- Диапазон глубины в clip space зависит от API: `[-1, 1]` в WebGL, `[0, 1]` в D3D12. Рендерер берёт его из `DeviceCaps::clipSpaceDepthZeroToOne` и строит проекцию под устройство.
+- The world is right-handed, **+Y is up**; the camera looks along its local **−Z**.
+- `Matrix4x4` is for column vectors (`v' = M * v`, `A * B` applies `B` first) and is stored column-major, like `mat4` in GLSL and `float4x4` in HLSL by default, so it is copied into constants without transposing.
+- The clip-space depth range depends on the API: `[-1, 1]` in WebGL, `[0, 1]` in D3D12. The renderer takes it from `DeviceCaps::clipSpaceDepthZeroToOne` and builds the projection for the device.
 
-### Камера в редакторе
+### Editor camera
 
-`ViewportCameraController` (`editor/src`) двигает объект "Editor Camera" по орбите вокруг точки фокуса (pivot):
+`ViewportCameraController` (`editor/src`) moves the "Editor Camera" object on an orbit around a focus point (pivot):
 
-| Ввод | Действие |
+| Input | Action |
 |---|---|
-| правая кнопка + движение | вращение вокруг pivot: yaw вокруг мировой оси Y, pitch вокруг оси X камеры (ограничен ±89°) |
-| левая кнопка + движение | сдвиг камеры и pivot вдоль осей X и Y камеры: точка на глубине pivot идёт за курсором |
-| колесо | приближение / удаление от pivot |
+| right button + move | orbit around the pivot: yaw around the world Y axis, pitch around the camera X axis (limited to ±89°) |
+| left button + move | pan the camera and the pivot along the camera X and Y axes: the point at the pivot's depth follows the cursor |
+| wheel | zoom towards / away from the pivot |
 
-Стартовый вид и чувствительность — в `ViewportCameraController::View` и `Settings`. Мышь приходит из `ViewportInput`: в вебе это DOM-события `<canvas id="viewport">`. Drag начинается во viewport и продолжается по всей странице, пока кнопка не отпущена; контекстное меню над viewport отключено.
+The initial view and sensitivity are in `ViewportCameraController::View` and `Settings`. Mouse input comes from `ViewportInput`: on the web these are DOM events of `<canvas id="viewport">`. A drag starts in the viewport and continues across the whole page until the button is released; the context menu over the viewport is disabled.
 
-### Панель систем частиц
+### Particle system panel
 
-Левая панель редактора ([ParticleSystemEditor](editor/src/ParticleSystemEditor.h)):
+The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEditor.h)):
 
-- **Дерево:** система (объект сцены) → эмиттер → `Renderer` и стадии `Spawn` / `Initialize` / `Update` → модули. Галочка у модуля включает и выключает его.
-- **Таблица параметров** ([ParameterTable](editor/src/ParameterTable.h)) выбранного узла. Для каждого типа параметра свой редактор:
-  - число: слайдер и поле ввода;
-  - диапазон и вектор: поля min/max и x/y/z;
-  - флаг: галочка;
-  - перечисление: выпадающий список;
-  - цвет: кнопка-образец, по клику открываются слайдеры R/G/B/A;
-  - кривая и градиент: список ключей (время, значение) с кнопками «Add key» и «x»;
-  - текстура: «Browse...» открывает выбор файла (в вебе — диалог браузера), картинка декодируется Qt и сразу уходит в рендер.
+- **Tree:** system (scene object) → emitter → `Renderer` and the `Spawn` / `Initialize` / `Update` stages → modules. The check box of a module enables and disables it.
+- **Parameter table** ([ParameterTable](editor/src/ParameterTable.h)) of the selected node. Each parameter type has its own editor:
+  - number: a slider and an input field;
+  - range and vector: min/max and x/y/z fields;
+  - flag: a check box;
+  - enumeration: a drop-down list;
+  - colour: a swatch button that opens R/G/B/A sliders on click;
+  - curve and gradient: a list of keys (time, value) with "Add key" and "x" buttons;
+  - texture: "Browse..." opens a file picker (the browser dialog on the web); the image is decoded by Qt and goes to the renderer at once.
 
-  Для системы в таблице имя объекта, позиция и поворот (углы Эйлера), для эмиттера — имя, `maxParticles`, пространство симуляции, сдвиг и поворот внутри системы, для `Renderer` — смешивание, выравнивание, текстура и flipbook.
-- **Кнопки:**
-  - `+ System` добавляет в сцену новую систему «Particle System N» с одним эмиттером по умолчанию;
-  - `+ Emitter` добавляет эмиттер с набором модулей по умолчанию (видимый сразу), `+ Module` — меню всех модулей по стадиям;
-  - `Remove` удаляет выбранный узел: модуль, эмиттер или всю систему — её объект уходит из сцены (`Scene::DestroyObject`, вместе с дочерними объектами), выделение переходит на соседнюю систему;
-  - `Restart` перезапускает систему.
+  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, and offset and rotation inside the system; for `Renderer` the blend mode, alignment, texture and flipbook.
+- **Buttons:**
+  - `+ System` adds a new system "Particle System N" with one default emitter to the scene;
+  - `+ Emitter` adds an emitter with a default set of modules (visible at once), `+ Module` opens a menu of all modules by stage;
+  - `Remove` deletes the selected node: a module, an emitter or a whole system. A system's object leaves the scene (`Scene::DestroyObject`, together with its child objects), and the selection moves to a neighbouring system;
+  - `Restart` restarts the system.
 
-  Новые и импортированные системы встают рядами по пять перед демо-рядом, на его колонки (z = 2.5, 5, ...), в первое место, рядом с которым нет другой системы; место удалённой системы снова свободно.
-- **Файлы:** `Export...` сохраняет выбранную систему (выбран может быть любой её узел) в `<имя>.xml`: в вебе файл сохраняет браузер, на десктопе — диалог сохранения. `Import...` открывает выбор файла, загружает систему и добавляет её в сцену новым объектом, как `+ System`. Ошибка разбора показывается внизу панели с номером строки; предупреждения (неизвестный модуль, плохое значение) — первое там же, все — в консоли.
-- **Правки идут прямо в asset**, и работающая система подхватывает их в следующем кадре. Изменения, после которых живые частицы неверны (добавлен или удалён эмиттер, изменены `maxParticles` или пространство), перезапускают систему.
-- **Как таблица узнаёт параметры:** модули и настройки эмиттера сообщают их через `ParameterVisitor` ([Parameters.h](engine/include/particles/simulation/Parameters.h)): `Reflect(visitor)` вызывает `visitor.Float({ "drag", "Drag" }, drag, {min, max, step})` и т.п. У параметра два имени: `id` — стабильный ключ в файлах, `label` — подпись в редакторе, её можно менять, не ломая файлы; так же устроены варианты перечислений (`ChoiceOption`). Движок не знает про Qt. Список всех типов модулей для меню — `GetModuleTypes()` в [Modules.h](engine/include/particles/simulation/Modules.h), у каждого стабильный `id` для файлов.
+  New and imported systems are placed in rows of five in front of the demo row, on its columns (z = 2.5, 5, ...), at the first spot with no other system next to it; the spot of a removed system becomes free again.
+- **Files:** `Export...` saves the selected system (any of its nodes may be selected) as `<name>.xml`: on the web the browser saves the file, on the desktop a save dialog opens. `Import...` opens a file picker, loads the system and adds it to the scene as a new object, like `+ System`. A parse error is shown at the bottom of the panel with its line number; of the warnings (unknown module, bad value) the first is shown there too, and all of them go to the console.
+- **Edits go straight into the asset**, and the running system picks them up on the next frame. Changes that make live particles invalid (an emitter added or removed, `maxParticles` or the simulation space changed) restart the system.
+- **How the table learns the parameters:** modules and emitter settings report them through `ParameterVisitor` ([Parameters.h](engine/include/particles/simulation/Parameters.h)): `Reflect(visitor)` calls `visitor.Float({ "drag", "Drag" }, drag, {min, max, step})` and so on. A parameter has two names: `id` is a stable key in files, `label` is the caption in the editor and can change without breaking files; enumeration options work the same way (`ChoiceOption`). The engine knows nothing about Qt. The list of all module types for the menu is `GetModuleTypes()` in [Modules.h](engine/include/particles/simulation/Modules.h); each type has a stable `id` for files.
 
-### Формат файла системы частиц (XML)
+### Particle system file format (XML)
 
-[ParticleSystemXml.h](engine/include/particles/simulation/ParticleSystemXml.h): `SaveParticleSystemXml(asset)` и `LoadParticleSystemXml(xml, decodeImage)`. Сериализация — та же рефлексия: писатель и читатель — это ещё два `ParameterVisitor`, поэтому новый параметр модуля сохраняется без отдельного кода.
+[ParticleSystemXml.h](engine/include/particles/simulation/ParticleSystemXml.h): `SaveParticleSystemXml(asset)` and `LoadParticleSystemXml(xml, decodeImage)`. Serialization uses the same reflection: the writer and the reader are two more `ParameterVisitor`s, so a new module parameter is saved without extra code.
 
 ```xml
 <ParticleSystem version="1" name="Sparks">
@@ -116,105 +117,105 @@ editor/  (Qt)                engine/  (без Qt, статическая биб�
 </ParticleSystem>
 ```
 
-- Атрибуты — параметры по их `id`; диапазоны, векторы и цвета — числа через пробел, всегда с точкой и в кратчайшей записи, которая читается обратно в то же `float`. Кривые и градиенты — дочерние `<Curve>` / `<Gradient>` с ключами `<Key>`.
-- Модули пишутся по стадиям в порядке стека и при загрузке попадают в стек своей стадии.
-- **Текстура встраивается в файл** (Base64), чтобы файл был самодостаточным: исходный файл картинки (`encoding="file"`, `Image::sourceFile`), а если его нет — сырые RGBA8 (`encoding="rgba8"`, с `width` и `height`). Движок картинки не декодирует: `LoadParticleSystemXml` просит хост (`ImageDecoder`), редактор декодирует через Qt.
-- **Загрузка терпима к ошибкам:** чего нет в файле — остаётся по умолчанию; неверное значение, неизвестный атрибут, элемент или тип модуля пропускаются с предупреждением (`ParticleSystemLoadResult::warnings`, с номером строки). Ошибкой считаются только невалидный XML и чужой корневой элемент.
-- XML-парсер и писатель свои, без зависимостей ([core/Xml.h](engine/include/particles/core/Xml.h)): элементы, атрибуты, текст, сущности, CDATA; комментарии и `<?...?>` пропускаются. Base64 — [core/Base64.h](engine/include/particles/core/Base64.h).
-- Сохранение → загрузка → сохранение даёт тот же файл байт в байт (проверено на демо-системах, включая Flipbook с текстурой).
+- Attributes are parameters by their `id`; ranges, vectors and colours are space-separated numbers, always with a decimal point and in the shortest form that reads back into the same `float`. Curves and gradients are child `<Curve>` / `<Gradient>` elements with `<Key>` keys.
+- Modules are written by stage in stack order and on load go into the stack of their stage.
+- **The texture is embedded in the file** (Base64), so the file is self-contained: the original image file (`encoding="file"`, `Image::sourceFile`), or raw RGBA8 when there is none (`encoding="rgba8"`, with `width` and `height`). The engine does not decode images: `LoadParticleSystemXml` asks the host (`ImageDecoder`), and the editor decodes them with Qt.
+- **Loading is tolerant:** whatever is missing from the file keeps its default; a bad value, an unknown attribute, element or module type is skipped with a warning (`ParticleSystemLoadResult::warnings`, with the line number). Only invalid XML and a foreign root element are errors.
+- The XML parser and writer are our own, with no dependencies ([core/Xml.h](engine/include/particles/core/Xml.h)): elements, attributes, text, entities, CDATA; comments and `<?...?>` are skipped. Base64 is in [core/Base64.h](engine/include/particles/core/Base64.h).
+- Save → load → save gives a byte-identical file (checked on the demo systems, including Flipbook with its texture).
 
-### Симуляция частиц (`engine/include/particles/simulation`)
+### Particle simulation (`engine/include/particles/simulation`)
 
-- **Asset и instance разделены.** `ParticleSystemAsset` / `EmitterAsset` — описание (то, что редактирует редактор и что будет сохраняться в файл). `ParticleSystemInstance` / `EmitterInstance` — живое состояние: частицы, время, RNG. Один asset может проигрываться многими инстансами.
-- **Эмиттер — это набор модулей по стадиям:**
+- **Asset and instance are separate.** `ParticleSystemAsset` / `EmitterAsset` are the description (what the editor edits and what is saved to files). `ParticleSystemInstance` / `EmitterInstance` are the live state: particles, time, RNG. One asset can be played by many instances.
+- **An emitter is a set of modules by stage:**
 
-  | Стадия | Что делает | Модули |
+  | Stage | What it does | Modules |
   |---|---|---|
-  | Spawn | сколько частиц родить за кадр | `SpawnRate`, `SpawnBurst` |
-  | Initialize | стартовые значения новых частиц | `ConeShape`, `SphereShape`, `InitLifetime`, `InitSize`, `InitColor`, `InitRotation` |
-  | Update | изменение живых частиц | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife`, `RotationOverLife`, `SizeOverVelocity` |
-  | Render | как рисовать | `SpriteRendererDesc`: режим смешивания, выравнивание (к камере / по скорости), текстура и её анимация |
+  | Spawn | how many particles are born per frame | `SpawnRate`, `SpawnBurst` |
+  | Initialize | initial values of new particles | `ConeShape`, `SphereShape`, `InitLifetime`, `InitSize`, `InitColor`, `InitRotation` |
+  | Update | changes to live particles | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife`, `RotationOverLife`, `SizeOverVelocity` |
+  | Render | how to draw | `SpriteRendererDesc`: blend mode, alignment (to the camera / along velocity), texture and its animation |
 
-- **Модули без состояния:** только параметры, обрабатывают сразу диапазон частиц. Интегрирование `position += velocity * dt` делает эмиттер после всех Update-модулей.
-- **Данные частиц в SoA** (`ParticleData`): отдельный массив на каждый атрибут — удобно для SIMD и для будущего переноса на GPU.
-- **Сид частицы** (`ParticleData::seed`): при рождении эмиттер даёт каждой частице случайное число. Update-модули, которым нужно своё значение на частицу (скорость вращения между min и max), получают его через `ParticleRandom(seed, stream)` — оно одно и то же всю жизнь частицы и нигде не хранится. У каждого модуля свои номера `stream`, чтобы значения разных модулей не совпадали.
-- **Спрайт и flipbook** (`SpriteRendererDesc`): `texture` — `Image` (RGBA8 в памяти, без текстуры рисуется мягкая круглая точка), умножается на цвет частицы. `animation` (`SpriteAnimation`) делит текстуру на сетку кадров `frameWidth × frameHeight` пикселей (слева направо, сверху вниз; `frameCount` ограничивает число кадров) и проигрывает их по возрасту частицы:
-  - `FramesPerSecond` — `framesPerSecond` кадров в секунду, `loop` зацикливает или останавливает на последнем кадре;
-  - `OverLifetime` — вся последовательность `cycles` раз за время жизни частицы.
+- **Modules have no state:** only parameters, and they process a whole range of particles at once. The emitter integrates `position += velocity * dt` after all Update modules.
+- **Particle data in SoA** (`ParticleData`): a separate array per attribute, which suits SIMD and a future move to the GPU.
+- **Particle seed** (`ParticleData::seed`): at birth the emitter gives each particle a random number. Update modules that need their own per-particle value (a spin speed between min and max) get it through `ParticleRandom(seed, stream)`: it stays the same for the particle's whole life and is not stored anywhere. Each module has its own `stream` numbers, so the values of different modules do not coincide.
+- **Sprite and flipbook** (`SpriteRendererDesc`): `texture` is an `Image` (RGBA8 in memory; without a texture a soft round dot is drawn), multiplied by the particle colour. `animation` (`SpriteAnimation`) splits the texture into a grid of `frameWidth × frameHeight` pixel frames (left to right, top to bottom; `frameCount` limits the number of frames) and plays them by particle age:
+  - `FramesPerSecond`: `framesPerSecond` frames per second; `loop` loops or stops on the last frame;
+  - `OverLifetime`: the whole sequence `cycles` times over the particle's lifetime.
 
-  Кадр считается на CPU и уходит в шейдер как UV-прямоугольник на частицу. Частицы одного режима смешивания и одной текстуры рисуются одним draw call.
-- **Выравнивание** (`SpriteAlignment`): `Camera` — спрайт стоит ровно на экране; `Velocity` — ось X спрайта идёт по скорости, это нужно для `SizeOverVelocity`.
-- **Вращение:** атрибут `rotation` — угол спрайта на экране в радианах, положительный против часовой стрелки.
-  - `InitRotation` (Initial Rotation) задаёт стартовый угол — случайный между min и max, в градусах (по умолчанию 0…360).
-  - `RotationOverLife` (Rotation Over Life) крутит спрайт: `rotation += speed * curve(age / lifetime) * dt`. Скорость в градусах в секунду выбирается на частицу между min и max один раз на всю жизнь; кривая `curve` меняет её по времени жизни (например, замедляет); с `randomDirection` примерно половина частиц вращается в обратную сторону.
+  The frame is computed on the CPU and goes to the shader as a UV rectangle per particle. Particles with the same blend mode and texture are drawn in one draw call.
+- **Alignment** (`SpriteAlignment`): `Camera` keeps the sprite upright on screen; `Velocity` points the sprite's X axis along the velocity, which `SizeOverVelocity` needs.
+- **Rotation:** the `rotation` attribute is the sprite's angle on screen in radians, positive counter-clockwise.
+  - `InitRotation` (Initial Rotation) sets the initial angle: random between min and max, in degrees (0…360 by default).
+  - `RotationOverLife` (Rotation Over Life) spins the sprite: `rotation += speed * curve(age / lifetime) * dt`. The speed in degrees per second is chosen per particle between min and max once for its whole life; the `curve` changes it over the lifetime (for example, slows it down); with `randomDirection` about half of the particles spin the other way.
 
-  Вращение действует на спрайты с выравниванием `Camera`; при `Velocity` ось спрайта задаёт скорость, и угол не используется.
-- **`SizeOverVelocity`** вытягивает частицу вдоль направления полёта (искры, дождь): ширина остаётся `size`, длина `size + speed * lengthPerSpeed`, но не больше `size * maxStretch`. Результат хранится в атрибуте `stretch` (длина / ширина) и действует при выравнивании `Velocity`. Модуль читает текущие размер и скорость, поэтому ставится после `SizeOverLife`, `Gravity` и `Drag`.
-- **Параметры:** `FloatRange` (случайное значение между min и max), `FloatCurve` и `ColorGradient` (кусочно-линейные кривые по времени жизни).
-- **Детерминизм:** свой PCG32 (`Random`), сид задаётся на инстанс, у каждого эмиттера свой поток. Одинаковый сид — одинаковый результат на всех платформах.
-- **Место эмиттера в системе:** `EmitterAsset::offset` и `rotationDegrees` (углы Эйлера) задают его transform относительно объекта системы (`GetLocalTransform()`). Форма испускает вокруг этой точки вдоль повёрнутых осей, так что в одном эффекте эмиттеры могут стоять в разных местах и смотреть в разные стороны. Перезапуск не нужен: новые частицы сразу рождаются в новом месте.
-- **Пространство симуляции:** `World` — частицы остаются в мире, когда объект двигается; `Local` — двигаются вместе с объектом (в пространстве эмиттера, то есть с учётом его сдвига и поворота).
-- **Рендер:** `ParticleRenderer` собирает частицы всех эмиттеров в один инстанс-буфер и рисует их пачками по режиму смешивания. Квады разворачиваются к камере в вершинном шейдере (в view space) и поворачиваются на `rotation`; при выравнивании по скорости их ось X направлена вдоль проекции скорости на плоскость экрана и растянута на `stretch`, при полёте на камеру или от неё штрих укорачивается.
-- **Порядок отрисовки:** результат alpha blend зависит от порядка, поэтому частицы эмиттера с `AlphaBlend` каждый кадр сортируются от дальних к ближним (по глубине в view space). Additive от порядка не зависит и не сортируется. Системы частиц рисуются от дальних к ближним по глубине их объекта, эмиттеры внутри системы — по порядку. Частицы разных систем между собой не сортируются, поэтому полупрозрачные системы, которые глубоко входят одна в другую, могут смешаться неправильно.
-- **Кадр:** `Renderer` один раз за кадр пишет `FrameConstants` (view и projection) в uniform-буфер; его используют и сетка (`GridRenderer`), и частицы.
+  Rotation applies to sprites with `Camera` alignment; with `Velocity` the velocity sets the sprite's axis and the angle is not used.
+- **`SizeOverVelocity`** stretches a particle along its direction of flight (sparks, rain): the width stays `size`, the length is `size + speed * lengthPerSpeed`, but no more than `size * maxStretch`. The result is stored in the `stretch` attribute (length / width) and applies with `Velocity` alignment. The module reads the current size and velocity, so it goes after `SizeOverLife`, `Gravity` and `Drag`.
+- **Parameters:** `FloatRange` (a random value between min and max), `FloatCurve` and `ColorGradient` (piecewise-linear curves over the lifetime).
+- **Determinism:** our own PCG32 (`Random`), the seed is set per instance, and each emitter has its own stream. The same seed gives the same result on every platform.
+- **Emitter placement in the system:** `EmitterAsset::offset` and `rotationDegrees` (Euler angles) set its transform relative to the system's object (`GetLocalTransform()`). The shape emits around this point along the rotated axes, so the emitters of one effect can stand in different places and face different directions. No restart is needed: new particles are born at the new place right away.
+- **Simulation space:** `World` keeps particles in the world when the object moves; `Local` moves them with the object (in emitter space, that is, including its offset and rotation).
+- **Rendering:** `ParticleRenderer` gathers the particles of all emitters into one instance buffer and draws them in batches by blend mode. Quads are turned to face the camera in the vertex shader (in view space) and rotated by `rotation`; with velocity alignment their X axis follows the projection of the velocity onto the screen plane and is stretched by `stretch`, and a streak gets shorter when flying towards or away from the camera.
+- **Draw order:** the result of alpha blending depends on order, so the particles of an `AlphaBlend` emitter are sorted back to front every frame (by view-space depth). Additive blending does not depend on order and is not sorted. Particle systems are drawn from the farthest to the nearest by the depth of their object, and the emitters inside a system in their order. Particles of different systems are not sorted against each other, so translucent systems that reach deep into one another may blend incorrectly.
+- **Frame:** `Renderer` writes `FrameConstants` (view and projection) to a uniform buffer once per frame; both the grid (`GridRenderer`) and the particles use it.
 
 ### RHI (`engine/include/particles/rhi`)
 
-- **`IDevice`** создаёт ресурсы, отдаёт возможности (`DeviceCaps`) и swapchain, начинает и заканчивает кадр.
-- **`ICommandList`** записывает работу кадра: render pass, пайплайн, буферы, текстуры, viewport/scissor, `Draw`/`DrawIndexed` с инстансингом.
-- **Ресурсы адресуются хэндлами** (`BufferHandle`, `TextureHandle`, `ShaderHandle`, `PipelineHandle`) с поколением: обращение к удалённому ресурсу обнаруживается.
-- **Буферы:** vertex / index / uniform, `Static` (данные при создании) или `Dynamic` (обновляются каждый кадр).
-- **Текстуры:** 2D RGBA8 с неизменяемым содержимым, по желанию с mip-цепочкой. Сэмплер (фильтрация, адресация) задаётся в пайплайне для каждого слота текстуры (`TextureBinding`), как static sampler в D3D12.
-- **Пайплайн (PSO)** неизменяемый: шейдеры, раскладка вершин (на вершину или на инстанс), топология, rasterizer, depth-stencil, blend (пресеты: alpha, premultiplied, additive, multiply), форматы целей.
-- **Alpha test** — не состояние пайплайна, а `discard` в шейдере.
-- **Ограничения WebGL2 заложены в API:** нет compute, нет `baseVertex`/`firstInstance`, uniform-блоки и сэмплеры связываются по имени (`UniformBufferBinding`, `TextureBinding`).
+- **`IDevice`** creates resources, reports capabilities (`DeviceCaps`) and the swapchain, begins and ends a frame.
+- **`ICommandList`** records the work of a frame: render pass, pipeline, buffers, textures, viewport/scissor, `Draw`/`DrawIndexed` with instancing.
+- **Resources are addressed by handles** (`BufferHandle`, `TextureHandle`, `ShaderHandle`, `PipelineHandle`) with a generation, so access to a destroyed resource is detected.
+- **Buffers:** vertex / index / uniform, `Static` (data at creation) or `Dynamic` (updated every frame).
+- **Textures:** 2D RGBA8 with immutable contents, optionally with a mip chain. The sampler (filtering, addressing) is set in the pipeline per texture slot (`TextureBinding`), like a static sampler in D3D12.
+- **The pipeline (PSO)** is immutable: shaders, vertex layout (per vertex or per instance), topology, rasterizer, depth-stencil, blend (presets: alpha, premultiplied, additive, multiply), target formats.
+- **Alpha test** is not pipeline state but a `discard` in the shader.
+- **WebGL2 limits are built into the API:** no compute, no `baseVertex`/`firstInstance`, uniform blocks and samplers are bound by name (`UniformBufferBinding`, `TextureBinding`).
 
-### Прочее
+### Other
 
-- **Движок не зависит от Qt.** Редактор передаёт ему `SurfaceDesc` — куда рисовать: CSS-селектор `<canvas>` в вебе, `HWND` на Windows.
-- **Бэкенд выбирается при сборке** (`PARTICLES_RENDER_BACKEND`: `WebGL2` | `DX12`), устройство создаёт `rhi::CreateDevice()`.
-- **В вебе** Qt UI и рендер движка живут в разных элементах страницы (`#qt-ui` и `#viewport`, см. [editor/web/index.html](editor/web/index.html)), поэтому их WebGL-состояния не пересекаются.
-- **Шейдеры** пока на GLSL ES 3.00 прямо в коде; с появлением DX12 перейдут на HLSL с кросс-компиляцией.
+- **The engine does not depend on Qt.** The editor passes it a `SurfaceDesc` saying where to draw: a CSS selector of a `<canvas>` on the web, an `HWND` on Windows.
+- **The backend is chosen at build time** (`PARTICLES_RENDER_BACKEND`: `WebGL2` | `DX12`); the device is created by `rhi::CreateDevice()`.
+- **On the web** the Qt UI and the engine's rendering live in different page elements (`#qt-ui` and `#viewport`, see [editor/web/index.html](editor/web/index.html)), so their WebGL states do not interfere.
+- **Shaders** are GLSL ES 3.00 in the code for now; with DX12 they will move to HLSL with cross-compilation.
 
 ```
-CMakeLists.txt             корневой проект
-CMakePresets.json          пресеты web-debug / web-release
-cmake/                     выбор платформы и бэкенда, общие флаги
-engine/include/particles   публичный API: core/, rhi/, scene/, simulation/
-engine/src/rhi             реализации RHI (webgl/)
-engine/src/render          рендерер поверх RHI: константы кадра, сетка, частицы
-engine/src/scene           сцена, объекты, компоненты системы частиц и камеры
-engine/src/core            движок, лог, XML, Base64
-engine/src/simulation      данные частиц, модули, инстансы систем, XML-формат систем
-editor/src                 Qt-приложение: панель систем частиц, таблица параметров, демо-сцена, камера, ввод мыши, загрузка картинок
-editor/assets              ресурсы демо (текстуры), вшиваются в приложение как Qt resources
-editor/web/index.html      страница веб-сборки
-tools/                     bootstrap, сборка, локальный сервер
+CMakeLists.txt             root project
+CMakePresets.json          web-debug / web-release presets
+cmake/                     platform and backend selection, common flags
+engine/include/particles   public API: core/, rhi/, scene/, simulation/
+engine/src/rhi             RHI implementations (webgl/)
+engine/src/render          renderer on top of the RHI: frame constants, grid, particles
+engine/src/scene           scene, objects, particle system and camera components
+engine/src/core            engine, log, XML, Base64
+engine/src/simulation      particle data, modules, system instances, the system XML format
+editor/src                 Qt application: particle system panel, parameter table, demo scene, camera, mouse input, image loading
+editor/assets              demo resources (textures), embedded in the application as Qt resources
+editor/web/index.html      the web build page
+tools/                     bootstrap, build, local server
 ```
 
-## Зависимости
+## Dependencies
 
-Всё ставится локально в `.deps/` (в git не попадает, админ-права не нужны):
+Everything is installed locally into `.deps/` (not in git, no admin rights needed):
 
-| Компонент | Версия | Зачем |
+| Component | Version | Purpose |
 |---|---|---|
-| CMake, Ninja | 3.31.6, 1.11.1 | сборка (из pip, в `.deps/venv`) |
-| Qt for WebAssembly | 6.10.3 `wasm_singlethread` | UI в вебе |
-| Qt desktop | 6.10.3 `msvc2022_64` | host-инструменты Qt (moc, rcc), позже — десктоп-редактор |
-| Emscripten | 4.0.7 | компилятор под WebAssembly (версия, с которой собран Qt 6.10) |
+| CMake, Ninja | 3.31.6, 1.11.1 | build (from pip, in `.deps/venv`) |
+| Qt for WebAssembly | 6.10.3 `wasm_singlethread` | UI on the web |
+| Qt desktop | 6.10.3 `msvc2022_64` | Qt host tools (moc, rcc), later the desktop editor |
+| Emscripten | 4.0.7 | WebAssembly compiler (the version Qt 6.10 is built with) |
 
-Нужны заранее: Windows, Python 3.9+, git. Для будущей DX12-сборки — Visual Studio 2022 и Windows SDK.
+Required in advance: Windows, Python 3.9+, git. For the future DX12 build: Visual Studio 2022 and the Windows SDK.
 
-## Сборка и запуск (веб)
+## Build and run (web)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/bootstrap.ps1   # один раз, ~2.5 ГБ
-powershell -ExecutionPolicy Bypass -File tools/build-web.ps1   # -Preset web-debug для отладки
-python tools/serve.py                                          # затем открыть http://127.0.0.1:8080/
+powershell -ExecutionPolicy Bypass -File tools/bootstrap.ps1   # once, ~2.5 GB
+powershell -ExecutionPolicy Bypass -File tools/build-web.ps1   # -Preset web-debug for debugging
+python tools/serve.py                                          # then open http://127.0.0.1:8080/
 ```
 
-Результат сборки — `build/web-release/bin/`. Слева на странице Qt UI, справа viewport движка.
+The build output goes to `build/web-release/bin/`. The page shows the Qt UI on the left and the engine viewport on the right.
 
-Из IDE можно использовать `CMakePresets.json` напрямую: пресеты указывают на тулчейн в `.deps`. Чтобы собирать из своего терминала, подключите окружение: `. tools/env.ps1`.
+IDEs can use `CMakePresets.json` directly: the presets point to the toolchain in `.deps`. To build from your own terminal, load the environment first: `. tools/env.ps1`.
 
-При обновлении Qt или Emscripten поменяйте версии в `tools/bootstrap.ps1` и пути в `CMakePresets.json`.
+When updating Qt or Emscripten, change the versions in `tools/bootstrap.ps1` and the paths in `CMakePresets.json`.

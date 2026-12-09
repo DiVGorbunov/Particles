@@ -11,9 +11,18 @@ CMakeUserPresets.json
 .vscode/
 .idea/
 *.user
+# clangd index and a compile database linked from the build folder
+.cache/
+/compile_commands.json
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
 
 # Local Claude Code settings
 .claude/settings.local.json
 
+# Python and Qt installer leftovers
 __pycache__/
 aqtinstall.log
