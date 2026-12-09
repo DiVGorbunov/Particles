@@ -29,7 +29,7 @@ public:
     double GetTime() const { return m_time; }
 
 private:
-    void SpawnParticles(uint32_t requested, const Transform& systemToWorld);
+    void SpawnParticles(uint32_t requested, const Transform& emitterToWorld);
 
     const EmitterAsset* m_asset = nullptr; // owned by the ParticleSystemAsset
     ParticleData m_particles;

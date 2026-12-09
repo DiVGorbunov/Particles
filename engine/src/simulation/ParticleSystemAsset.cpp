@@ -47,6 +47,8 @@ void EmitterAsset::ReflectSettings(ParameterVisitor& visitor)
     visitor.Text("Name", name);
     visitor.UInt("Max particles", maxParticles, 1, 100000);
     visitor.Enum("Simulation space", simulationSpace, kSimulationSpaceNames);
+    visitor.Vector("Offset", offset, { -20.0f, 20.0f, 0.05f });
+    visitor.Vector("Rotation (degrees)", rotationDegrees, { -360.0f, 360.0f, 1.0f });
 }
 
 EmitterModule* EmitterAsset::AddModule(std::unique_ptr<EmitterModule> module)

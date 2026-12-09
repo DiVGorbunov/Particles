@@ -76,7 +76,8 @@ void EmitterInstance::Update(float deltaTime, const Transform& systemToWorld)
             spawnCount += module->GetSpawnCount(spawnContext);
         }
     }
-    SpawnParticles(spawnCount, systemToWorld);
+    // Shapes emit in emitter space, placed inside the system by the emitter's own transform.
+    SpawnParticles(spawnCount, systemToWorld * asset.GetLocalTransform());
 
     // 3. Update modules, in stack order.
     const UpdateContext updateContext = { deltaTime };
@@ -95,7 +96,7 @@ void EmitterInstance::Update(float deltaTime, const Transform& systemToWorld)
     }
 }
 
-void EmitterInstance::SpawnParticles(uint32_t requested, const Transform& systemToWorld)
+void EmitterInstance::SpawnParticles(uint32_t requested, const Transform& emitterToWorld)
 {
     ParticleData& particles = m_particles;
     const uint32_t first = particles.count;
@@ -121,8 +122,8 @@ void EmitterInstance::SpawnParticles(uint32_t requested, const Transform& system
         // Shapes produce emitter-space values; World-space emitters keep them in world space.
         if (worldSpace)
         {
-            particles.position[i] = systemToWorld.TransformPoint(particles.position[i]);
-            particles.velocity[i] = systemToWorld.TransformVector(particles.velocity[i]);
+            particles.position[i] = emitterToWorld.TransformPoint(particles.position[i]);
+            particles.velocity[i] = emitterToWorld.TransformVector(particles.velocity[i]);
         }
     }
 }

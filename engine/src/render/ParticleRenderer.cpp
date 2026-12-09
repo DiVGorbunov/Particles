@@ -316,11 +316,13 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
     const bool textured = texture != m_defaultTexture;
     const FrameLayout layout = textured ? GetFrameLayout(renderer.animation, *renderer.texture) : FrameLayout{};
 
-    // Local-space emitters simulate relative to their object; bring them into world space.
-    // Scene objects have a uniform scale, so the length of any axis is that scale.
+    // Local-space emitters simulate in emitter space (the emitter's placement inside its
+    // object); bring them into world space. Scene objects have a uniform scale, so the length
+    // of any axis is that scale.
     const bool localSpace = asset.simulationSpace == SimulationSpace::Local;
     const bool alignToVelocity = renderer.alignment == SpriteAlignment::Velocity;
-    const float systemScale = localSpace ? Length(systemToWorld.GetColumn(0)) : 1.0f;
+    const Matrix4x4 emitterToWorld = localSpace ? systemToWorld * asset.GetLocalTransform().ToMatrix() : Matrix4x4{};
+    const float systemScale = localSpace ? Length(emitterToWorld.GetColumn(0)) : 1.0f;
 
     const auto firstInstance = static_cast<uint32_t>(m_instanceData.size());
     for (uint32_t i = 0; i < particles.count; ++i)
@@ -330,8 +332,8 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
         float size = particles.size[i];
         if (localSpace)
         {
-            position = systemToWorld.TransformPoint(position);
-            velocity = systemToWorld.TransformVector(velocity);
+            position = emitterToWorld.TransformPoint(position);
+            velocity = emitterToWorld.TransformVector(velocity);
             size *= systemScale;
         }
 

@@ -13,11 +13,11 @@ using namespace particles;
 
 namespace {
 
-// A fountain of sparks: continuous spawn from a cone, gravity, color and size over life.
-std::shared_ptr<ParticleSystemAsset> CreateFountainAsset()
+// A fountain of round sparks: continuous spawn from a cone, gravity, color and size over life.
+std::shared_ptr<ParticleSystemAsset> CreateSparksAsset()
 {
     auto asset = std::make_shared<ParticleSystemAsset>();
-    asset->name = "Fountain";
+    asset->name = "Sparks";
 
     EmitterAsset& sparks = asset->AddEmitter("Sparks");
     sparks.maxParticles = 2000;
@@ -41,8 +41,15 @@ std::shared_ptr<ParticleSystemAsset> CreateFountainAsset()
         { 0.5f, { 1.0f, 0.4f, 0.35f, 0.8f } },
         { 1.0f, { 0.35f, 0.3f, 1.0f, 0.0f } },
     };
+    return asset;
+}
 
-    // Fast, thin streaks stretched along their flight: hot sparks shooting out of the fountain.
+// Fast, thin streaks stretched along their flight: hot sparks shooting out of a cone.
+std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Streaks";
+
     EmitterAsset& streaks = asset->AddEmitter("Streaks");
     streaks.maxParticles = 1000;
     streaks.simulationSpace = SimulationSpace::World;
@@ -158,17 +165,17 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
         system.position = object.GetLocalTransform().position;
     };
 
-    // Stands on the reference grid at the world origin.
-    SceneObject& fountain = scene.CreateObject("Fountain");
-    add(fountain, CreateFountainAsset(), 1);
-
-    // A child object: its world position follows the fountain.
-    SceneObject& burst = scene.CreateObject("Burst", &fountain);
-    burst.SetLocalTransform({ .position = { 0.0f, 1.25f, 0.0f } });
-    add(burst, CreateBurstAsset(), 2);
-
-    SceneObject& flipbook = scene.CreateObject("Flipbook");
-    flipbook.SetLocalTransform({ .position = { -1.6f, 1.0f, 0.3f } });
-    add(flipbook, CreateFlipbookAsset(), 3);
+    // One effect per system, in a row along X on the reference grid, so each can be looked at
+    // and edited on its own.
+    const auto place = [&](const char* name, const Float3& position, std::shared_ptr<ParticleSystemAsset> asset,
+                           uint64_t seed) {
+        SceneObject& object = scene.CreateObject(name);
+        object.SetLocalTransform({ .position = position });
+        add(object, std::move(asset), seed);
+    };
+    place("Sparks", { -3.75f, 0.0f, 0.0f }, CreateSparksAsset(), 1);
+    place("Streaks", { -1.25f, 0.0f, 0.0f }, CreateStreaksAsset(), 2);
+    place("Burst", { 1.25f, 1.25f, 0.0f }, CreateBurstAsset(), 3);
+    place("Flipbook", { 3.75f, 1.0f, 0.0f }, CreateFlipbookAsset(), 4);
     return systems;
 }

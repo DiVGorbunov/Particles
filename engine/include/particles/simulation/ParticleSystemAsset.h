@@ -1,6 +1,7 @@
 #pragma once
 
 #include "particles/core/Image.h"
+#include "particles/core/Transform.h"
 #include "particles/simulation/EmitterModule.h"
 #include "particles/simulation/Parameters.h"
 
@@ -75,13 +76,22 @@ public:
     SimulationSpace simulationSpace = SimulationSpace::World;
     SpriteRendererDesc renderer;
 
+    // Placement of the emitter inside its particle system, so one system can combine
+    // emitters in different spots and directions. Shapes emit around this point along its
+    // rotated axes; Local-space particles also stay in this space.
+    Float3 offset{};
+    Float3 rotationDegrees{}; // Euler angles, applied X, then Y, then Z
+
+    // Emitter space -> particle system space.
+    Transform GetLocalTransform() const { return { offset, Quat::FromEulerDegrees(rotationDegrees), 1.0f }; }
+
     // Each stage runs its modules in list order.
     std::vector<std::unique_ptr<SpawnModule>> spawnModules;
     std::vector<std::unique_ptr<InitializeModule>> initializeModules;
     std::vector<std::unique_ptr<UpdateModule>> updateModules;
 
-    // Emitter settings (name, capacity, simulation space). Changing capacity or space needs a
-    // restart of the instances playing the asset.
+    // Emitter settings (name, capacity, simulation space, placement). Changing capacity or
+    // space needs a restart of the instances playing the asset.
     void ReflectSettings(ParameterVisitor& visitor);
 
     // Appends a module to the stack of its stage; returns it, or nullptr for a null module.

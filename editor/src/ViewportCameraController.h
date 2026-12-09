@@ -18,10 +18,10 @@ public:
     // Where the camera looks from. The camera sits `distance` units from `pivot` and looks at it.
     struct View
     {
-        particles::Float3 pivot = { 0.0f, 0.9f, 0.0f };
-        float yawDegrees = 30.0f;    // rotation around world +Y; 0 looks along -Z
-        float pitchDegrees = -20.0f; // rotation around the camera's X; negative looks down
-        float distance = 4.0f;
+        particles::Float3 pivot = { 0.0f, 1.0f, 0.0f };
+        float yawDegrees = 0.0f;     // rotation around world +Y; 0 looks along -Z
+        float pitchDegrees = -12.0f; // rotation around the camera's X; negative looks down
+        float distance = 10.0f;      // the demo row of effects along X spans about 10 units
     };
 
     struct Settings
