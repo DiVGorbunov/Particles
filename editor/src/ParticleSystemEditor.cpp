@@ -365,6 +365,7 @@ void ParticleSystemEditor::OnSelectionChanged()
         EmitterAsset* emitter = node->emitter;
         m_shownCapacity = emitter->maxParticles;
         m_shownSpace = static_cast<uint8_t>(emitter->simulationSpace);
+        m_shownTarget = static_cast<uint8_t>(emitter->simulationTarget);
         m_propertiesTitle->setText(tr("Emitter '%1'").arg(ToQString(emitter->name)));
         m_table->Show([emitter](ParameterVisitor& visitor) { emitter->ReflectSettings(visitor); });
         break;
@@ -425,12 +426,14 @@ void ParticleSystemEditor::OnParameterChanged()
             item->setText(0, ToQString(emitter->name));
         }
         m_propertiesTitle->setText(tr("Emitter '%1'").arg(ToQString(emitter->name)));
-        // Particle storage is sized and placed when the system starts.
+        // Particle storage is sized, placed and put on the CPU or the GPU when the system starts.
         const uint8_t space = static_cast<uint8_t>(emitter->simulationSpace);
-        if (emitter->maxParticles != m_shownCapacity || space != m_shownSpace)
+        const uint8_t target = static_cast<uint8_t>(emitter->simulationTarget);
+        if (emitter->maxParticles != m_shownCapacity || space != m_shownSpace || target != m_shownTarget)
         {
             m_shownCapacity = emitter->maxParticles;
             m_shownSpace = space;
+            m_shownTarget = target;
             Restart(*m_shown.system);
         }
         break;

@@ -97,6 +97,7 @@ private:
     Node m_shown;      // the node whose properties are in the table
     uint32_t m_shownCapacity = 0;
     uint8_t m_shownSpace = 0;
+    uint8_t m_shownTarget = 0;
 
     QTreeWidget* m_tree = nullptr;
     QPushButton* m_addEmitterButton = nullptr;

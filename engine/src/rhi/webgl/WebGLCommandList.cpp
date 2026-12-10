@@ -56,12 +56,25 @@ void WebGLCommandList::BeginRenderPass(const RenderPassDesc& desc)
         LogError("WebGL2: BeginRenderPass '{}' inside another render pass", desc.debugName);
         return;
     }
+    GLuint framebuffer = 0;
+    m_offscreen = !desc.colorTargets.empty();
+    if (m_offscreen)
+    {
+        framebuffer = m_device.GetFramebuffer(desc.colorTargets, m_targetExtent);
+        if (framebuffer == 0)
+        {
+            return; // logged; draws fail as outside a render pass
+        }
+    }
+    else
+    {
+        m_targetExtent = m_device.GetSwapchainExtent();
+    }
     m_inRenderPass = true;
-    m_targetExtent = m_device.GetSwapchainExtent();
 
     const auto width = static_cast<GLsizei>(m_targetExtent.width);
     const auto height = static_cast<GLsizei>(m_targetExtent.height);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glViewport(0, 0, width, height);
     glDepthRangef(0.0f, 1.0f);
     // Scissor is always on, as in D3D12; by default it covers the whole target.
@@ -69,6 +82,20 @@ void WebGLCommandList::BeginRenderPass(const RenderPassDesc& desc)
     glScissor(0, 0, width, height);
 
     // glClear obeys the write masks, so open them; the pipeline restores its own at the next draw.
+    if (m_offscreen)
+    {
+        if (desc.colorLoadOp == LoadOp::Clear)
+        {
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            const GLfloat color[] = { desc.clearColor.r, desc.clearColor.g, desc.clearColor.b, desc.clearColor.a };
+            for (size_t i = 0; i < desc.colorTargets.size(); ++i)
+            {
+                glClearBufferfv(GL_COLOR, static_cast<GLint>(i), color);
+            }
+        }
+        m_pipelineDirty = true;
+        return;
+    }
     GLbitfield clearMask = 0;
     if (desc.colorLoadOp == LoadOp::Clear)
     {
@@ -97,6 +124,11 @@ void WebGLCommandList::EndRenderPass()
         return;
     }
     m_inRenderPass = false;
+    if (m_offscreen)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        m_offscreen = false;
+    }
 }
 
 void WebGLCommandList::SetPipeline(PipelineHandle pipeline)
@@ -112,11 +144,13 @@ void WebGLCommandList::SetPipeline(PipelineHandle pipeline)
 
 void WebGLCommandList::SetViewport(const Viewport& viewport)
 {
-    // RHI rectangles are top-left based; GL's default framebuffer is bottom-left based.
+    // RHI rectangles are top-left based; GL's default framebuffer is bottom-left based. In a
+    // texture GL row 0 is the first row in memory, which is the RHI's top row: no flip there.
     const auto x = static_cast<GLint>(std::lround(viewport.x));
     const auto width = static_cast<GLsizei>(std::lround(viewport.width));
     const auto height = static_cast<GLsizei>(std::lround(viewport.height));
-    const auto y = static_cast<GLint>(m_targetExtent.height) - static_cast<GLint>(std::lround(viewport.y)) - height;
+    const auto top = static_cast<GLint>(std::lround(viewport.y));
+    const GLint y = m_offscreen ? top : static_cast<GLint>(m_targetExtent.height) - top - height;
     glViewport(x, y, width, height);
     glDepthRangef(viewport.minDepth, viewport.maxDepth);
 }
@@ -124,7 +158,7 @@ void WebGLCommandList::SetViewport(const Viewport& viewport)
 void WebGLCommandList::SetScissor(const Rect& scissor)
 {
     const auto height = static_cast<GLsizei>(scissor.height);
-    const auto y = static_cast<GLint>(m_targetExtent.height) - scissor.y - height;
+    const GLint y = m_offscreen ? scissor.y : static_cast<GLint>(m_targetExtent.height) - scissor.y - height;
     glScissor(scissor.x, y, static_cast<GLsizei>(scissor.width), height);
 }
 
@@ -273,7 +307,7 @@ bool WebGLCommandList::ApplyTextures(const WebGLPipeline& pipeline)
             return false;
         }
         glActiveTexture(GL_TEXTURE0 + binding.slot);
-        glBindTexture(GL_TEXTURE_2D, texture->id);
+        glBindTexture(texture->target, texture->id);
         glBindSampler(binding.slot, m_device.GetSampler(binding.sampler, texture->mipmapped));
     }
     glActiveTexture(GL_TEXTURE0);

@@ -2,6 +2,7 @@
 
 #include "particles/core/Base64.h"
 #include "particles/core/Fbx.h"
+#include "particles/core/VectorField.h"
 #include "particles/core/Xml.h"
 #include "particles/simulation/Modules.h"
 
@@ -180,6 +181,34 @@ public:
         mesh.SetAttribute("name", value->name);
         mesh.SetAttribute("encoding", "file");
         mesh.text = EncodeBase64(value->sourceFile, kBase64LineLength);
+    }
+
+    void VectorFieldValue(const ParameterName& name, std::shared_ptr<const VectorField>& value) override
+    {
+        if (!value)
+        {
+            return;
+        }
+        // A generated field is saved as its recipe, an imported one as its FGA file.
+        if (value->generator)
+        {
+            const VectorFieldGenerator& generator = *value->generator;
+            XmlElement& field = AddChild("VectorField", name);
+            field.SetAttribute("name", value->name);
+            field.SetAttribute("generator", std::string(GetVectorFieldPatternId(generator.pattern)));
+            field.SetAttribute("resolution", std::to_string(generator.resolution));
+            field.SetAttribute("frequency", std::to_string(generator.frequency));
+            field.SetAttribute("seed", std::to_string(generator.seed));
+            return;
+        }
+        if (value->sourceFile.empty())
+        {
+            return; // built in memory: nothing to save
+        }
+        XmlElement& field = AddChild("VectorField", name);
+        field.SetAttribute("name", value->name);
+        field.SetAttribute("encoding", "file");
+        field.text = EncodeBase64(value->sourceFile, kBase64LineLength);
     }
 
     void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()> get,
@@ -384,6 +413,67 @@ public:
             Warn(mesh->line, label + ": " + warning);
         }
         value = std::move(loaded.mesh);
+    }
+
+    void VectorFieldValue(const ParameterName& name, std::shared_ptr<const VectorField>& value) override
+    {
+        const XmlElement* element = Child("VectorField", name);
+        if (!element)
+        {
+            return;
+        }
+        const std::string* fieldName = element->FindAttribute("name");
+        const std::string label = fieldName ? Quote(*fieldName) : std::string("vector field");
+
+        if (const std::string* patternId = element->FindAttribute("generator"))
+        {
+            const std::optional<VectorFieldPattern> pattern = FindVectorFieldPattern(*patternId);
+            if (!pattern)
+            {
+                Warn(element->line, label + ": unknown generator " + Quote(*patternId) + ", no field");
+                return;
+            }
+            VectorFieldGenerator generator;
+            generator.pattern = *pattern;
+            const auto readUInt = [&](const char* attribute, uint32_t& out) {
+                const std::string* text = element->FindAttribute(attribute);
+                if (text && !ParseUInt(*text, out))
+                {
+                    Warn(element->line, label + ": bad " + attribute + " " + Quote(*text) + ", using " +
+                                            std::to_string(out));
+                }
+            };
+            readUInt("resolution", generator.resolution);
+            readUInt("frequency", generator.frequency);
+            readUInt("seed", generator.seed);
+            std::shared_ptr<VectorField> field = GenerateVectorField(generator);
+            if (fieldName)
+            {
+                field->name = *fieldName;
+            }
+            value = std::move(field);
+            return;
+        }
+
+        const std::string* encoding = element->FindAttribute("encoding");
+        if (encoding && *encoding != "file")
+        {
+            Warn(element->line, label + ": unknown encoding " + Quote(*encoding) + ", no field");
+            return;
+        }
+        std::vector<uint8_t> bytes;
+        if (!DecodeBase64(element->text, bytes))
+        {
+            Warn(element->line, label + ": the embedded data is not valid Base64, no field");
+            return;
+        }
+        VectorFieldLoadResult loaded = LoadFga(bytes, fieldName ? *fieldName : "");
+        if (!loaded.field)
+        {
+            Warn(element->line, label + ": cannot read the embedded FGA file (" + loaded.error + "), no field");
+            return;
+        }
+        value = std::move(loaded.field);
     }
 
     void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()>,

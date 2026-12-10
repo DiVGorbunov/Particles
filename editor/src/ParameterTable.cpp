@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -14,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenu>
 #include <QPointer>
 #include <QPushButton>
 #include <QSlider>
@@ -33,6 +35,7 @@ using Changed = std::function<void()>;
 constexpr int kSliderSteps = 1000;
 constexpr const char* kImageFilter = "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)";
 constexpr const char* kModelFilter = "FBX models (*.fbx)";
+constexpr const char* kVectorFieldFilter = "Vector fields (*.fga)";
 
 QString ToQString(std::string_view text)
 {
@@ -522,6 +525,100 @@ public:
 
         layout->addWidget(label, 1);
         layout->addWidget(browse);
+        layout->addWidget(clear);
+        AddRow(name, row);
+    }
+
+    void VectorFieldValue(const ParameterName& name, std::shared_ptr<const VectorField>& value) override
+    {
+        QHBoxLayout* layout = nullptr;
+        QWidget* row = MakeRow(&m_table, layout);
+
+        auto* label = new QLabel(row);
+        const auto describe = [](const std::shared_ptr<const VectorField>& field) {
+            return field ? QStringLiteral("%1 (%2x%3x%4)")
+                               .arg(QString::fromStdString(field->name))
+                               .arg(field->sizeX)
+                               .arg(field->sizeY)
+                               .arg(field->sizeZ)
+                         : QObject::tr("none");
+        };
+        label->setText(describe(value));
+        label->setToolTip(label->text());
+
+        // One button, so the row fits the narrow panel: generated fields and FGA files.
+        auto* change = new QPushButton(QObject::tr("Change"), row);
+        auto* clear = new QPushButton(QStringLiteral("x"), row);
+        clear->setToolTip(QObject::tr("Use no field"));
+        clear->setFixedWidth(24);
+
+        ParameterTable* table = &m_table;
+        const auto assign = [label, &value, describe, changed = Notify()](std::shared_ptr<const VectorField> field) {
+            value = std::move(field);
+            label->setText(describe(value));
+            label->setToolTip(label->text());
+            changed();
+        };
+
+        // Each pattern again gives the next seed, so repeated picks show other variations.
+        auto* menu = new QMenu(change);
+        for (const VectorFieldPattern pattern : { VectorFieldPattern::CurlNoise, VectorFieldPattern::Vortex })
+        {
+            QAction* action = menu->addAction(QObject::tr("Generate: %1").arg(ToQString(GetVectorFieldPatternLabel(pattern))));
+            QObject::connect(action, &QAction::triggered, row, [table, &value, assign, pattern] {
+                VectorFieldGenerator generator;
+                generator.pattern = pattern;
+                if (value && value->generator && value->generator->pattern == pattern)
+                {
+                    generator = *value->generator;
+                    ++generator.seed;
+                }
+                std::shared_ptr<VectorField> field = GenerateVectorField(generator);
+                emit table->MessageReported(QObject::tr("Generated vector field '%1' (seed %2)")
+                                                .arg(QString::fromStdString(field->name))
+                                                .arg(generator.seed));
+                assign(std::move(field));
+            });
+        }
+        menu->addSeparator();
+        QAction* import = menu->addAction(QObject::tr("Import FGA file..."));
+        change->setMenu(menu);
+
+        // The browser (web) or the system (desktop) file picker; the contents arrive later.
+        QObject::connect(import, &QAction::triggered, row, [table, guard = QPointer<QWidget>(row), assign] {
+            QFileDialog::getOpenFileContent(QString::fromLatin1(kVectorFieldFilter),
+                                            [table, guard, assign](const QString& fileName, const QByteArray& content) {
+                if (fileName.isEmpty())
+                {
+                    return; // cancelled
+                }
+                if (guard.isNull())
+                {
+                    emit table->MessageReported(
+                        QObject::tr("Vector field '%1' ignored: its module is no longer shown").arg(fileName));
+                    return;
+                }
+                const auto* bytes = reinterpret_cast<const uint8_t*>(content.constData());
+                VectorFieldLoadResult result = LoadFga({ bytes, static_cast<size_t>(content.size()) },
+                                                       QFileInfo(fileName).completeBaseName().toStdString());
+                if (!result.field)
+                {
+                    emit table->MessageReported(QObject::tr("Cannot read '%1' as an FGA vector field: %2")
+                                                    .arg(fileName, QString::fromStdString(result.error)));
+                    return;
+                }
+                emit table->MessageReported(QObject::tr("Loaded vector field '%1' (%2x%3x%4)")
+                                                .arg(fileName)
+                                                .arg(result.field->sizeX)
+                                                .arg(result.field->sizeY)
+                                                .arg(result.field->sizeZ));
+                assign(std::move(result.field));
+            });
+        });
+        QObject::connect(clear, &QPushButton::clicked, row, [assign] { assign(nullptr); });
+
+        layout->addWidget(label, 1);
+        layout->addWidget(change);
         layout->addWidget(clear);
         AddRow(name, row);
     }

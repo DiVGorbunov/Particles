@@ -20,6 +20,13 @@ enum class SimulationSpace : uint8_t
     World, // particles stay where they were born when the object moves
 };
 
+// Where the particles live and move (see GpuSimulation.h).
+enum class SimulationTarget : uint8_t
+{
+    Cpu, // every renderer type and module
+    Gpu, // many more particles; drawn as sprites, not sorted
+};
+
 // Description of one emitter: settings, ordered module stacks per stage and the renderer that
 // draws its particles. Runtime state lives in EmitterInstance.
 class EmitterAsset
@@ -28,6 +35,7 @@ public:
     std::string name = "Emitter";
     uint32_t maxParticles = 1000;
     SimulationSpace simulationSpace = SimulationSpace::World;
+    SimulationTarget simulationTarget = SimulationTarget::Cpu;
     // How the particles are drawn: sprites, ribbons, ... (the emitter's type data). Never null.
     std::unique_ptr<RendererDesc> renderer = std::make_unique<SpriteRendererDesc>();
 
@@ -45,8 +53,8 @@ public:
     std::vector<std::unique_ptr<InitializeModule>> initializeModules;
     std::vector<std::unique_ptr<UpdateModule>> updateModules;
 
-    // Emitter settings (name, capacity, simulation space, placement). Changing capacity or
-    // space needs a restart of the instances playing the asset.
+    // Emitter settings (name, capacity, simulation space and target, placement). Changing
+    // capacity, space or target needs a restart of the instances playing the asset.
     void ReflectSettings(ParameterVisitor& visitor);
 
     // Gives the emitter a new renderer of type T and returns it for setting parameters.

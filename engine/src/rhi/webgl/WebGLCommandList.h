@@ -66,6 +66,7 @@ private:
 
     Extent2D m_targetExtent;
     bool m_inRenderPass = false;
+    bool m_offscreen = false; // the pass renders into textures, not the swapchain
 };
 
 } // namespace particles::rhi

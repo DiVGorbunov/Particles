@@ -18,16 +18,26 @@ struct BufferDesc
     std::string_view debugName;
 };
 
-// 2D texture whose contents are given at creation and never change.
+// A 2D or 3D texture. Formats: RGBA8Unorm, RGBA16Float, RGBA32Float.
+// - Sampled textures get their contents at creation and never change.
+// - Render targets (`renderTarget`) are written by render passes (RenderPassDesc::colorTargets)
+//   and read by later passes; float ones need DeviceCaps::floatRenderTargets. Their contents
+//   start undefined: clear them in the first pass that uses them.
+// Shaders that read float textures with texelFetch must still sample them with Filter::Nearest:
+// 32-bit float textures are not filterable everywhere.
 struct TextureDesc
 {
+    TextureDimension dimension = TextureDimension::Texture2D;
     uint32_t width = 0;
     uint32_t height = 0;
-    Format format = Format::RGBA8Unorm; // the only texture format so far
-    // Required: tightly packed rows, top row first.
+    uint32_t depth = 1; // slices of a 3D texture
+    Format format = Format::RGBA8Unorm;
+    // Tightly packed rows, top row first, then the next slice: bytes for RGBA8Unorm, 32-bit
+    // floats for both float formats (RGBA16Float is converted). Required unless renderTarget.
     const void* initialData = nullptr;
-    // Build the full mip chain from the top level.
+    // Build the full mip chain from the top level (2D RGBA8Unorm only).
     bool generateMips = false;
+    bool renderTarget = false;
     std::string_view debugName;
 };
 
@@ -157,12 +167,18 @@ struct PipelineDesc
     std::string_view debugName;
 };
 
-// For now passes render into the swapchain back buffer; texture targets come later.
+// A pass renders into the swapchain back buffer and its depth buffer, or into up to
+// kMaxColorTargets render target textures of one size, without depth. Pixel shader output N
+// goes to colorTargets[N].
+//
+// Texture targets keep the RHI's top-left convention: viewport and scissor row 0 is the
+// texture's first row in memory, the one texelFetch reads at y = 0.
 struct RenderPassDesc
 {
-    LoadOp colorLoadOp = LoadOp::Clear;
+    std::span<const TextureHandle> colorTargets; // empty: the swapchain
+    LoadOp colorLoadOp = LoadOp::Clear;          // applies to every color target
     Color clearColor;
-    LoadOp depthLoadOp = LoadOp::Clear;
+    LoadOp depthLoadOp = LoadOp::Clear; // ignored without a depth buffer
     float clearDepth = 1.0f;
     std::string_view debugName;
 };

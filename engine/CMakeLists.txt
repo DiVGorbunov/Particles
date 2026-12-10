@@ -3,7 +3,7 @@
 # runtime player or tests.
 #
 #   include/particles/core        Engine, logging, math, matrices, curves, random, XML, images,
-#                                 meshes and FBX loading (public)
+#                                 meshes and FBX loading, vector fields (public)
 #   include/particles/scene       Scene, SceneObject, components, camera  (public)
 #   include/particles/simulation  particle data, modules, renderer types, assets, instances (public)
 #   include/particles/rhi         render hardware interface               (public)
@@ -23,6 +23,7 @@ add_library(particles_engine STATIC
     include/particles/core/Mesh.h
     include/particles/core/Random.h
     include/particles/core/Transform.h
+    include/particles/core/VectorField.h
     include/particles/core/Xml.h
     include/particles/rhi/CommandList.h
     include/particles/rhi/Descs.h
@@ -36,6 +37,7 @@ add_library(particles_engine STATIC
     include/particles/scene/Scene.h
     include/particles/scene/SceneObject.h
     include/particles/simulation/EmitterModule.h
+    include/particles/simulation/GpuSimulation.h
     include/particles/simulation/Modules.h
     include/particles/simulation/Parameters.h
     include/particles/simulation/ParticleData.h
@@ -48,6 +50,7 @@ add_library(particles_engine STATIC
     src/core/Engine.cpp
     src/core/Fbx.cpp
     src/core/Log.cpp
+    src/core/VectorField.cpp
     src/core/Xml.cpp
 
     src/rhi/DeviceFactory.cpp
@@ -58,6 +61,8 @@ add_library(particles_engine STATIC
     src/render/FrameConstants.h
     src/render/GpuAssetCache.cpp
     src/render/GpuAssetCache.h
+    src/render/GpuParticleRenderer.cpp
+    src/render/GpuParticleRenderer.h
     src/render/GridRenderer.cpp
     src/render/GridRenderer.h
     src/render/MeshDrawer.cpp
@@ -71,6 +76,7 @@ add_library(particles_engine STATIC
     src/render/Renderer.h
     src/render/RibbonRenderer.cpp
     src/render/RibbonRenderer.h
+    src/render/SpriteCommon.h
     src/render/SpriteRenderer.cpp
     src/render/SpriteRenderer.h
 

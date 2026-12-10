@@ -2,6 +2,7 @@
 
 #include "particles/core/Curve.h"
 #include "particles/core/Math.h"
+#include "particles/core/VectorField.h"
 #include "particles/simulation/EmitterModule.h"
 
 #include <memory>
@@ -151,6 +152,7 @@ public:
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Gravity"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
 // Exponential velocity damping: v *= exp(-drag * dt).
@@ -162,6 +164,7 @@ public:
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Drag"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
 // size = startSize * curve(age / lifetime)
@@ -173,6 +176,7 @@ public:
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Size Over Life"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
 // color = startColor * gradient(age / lifetime)
@@ -184,6 +188,7 @@ public:
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Color Over Life"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
 // Spins sprites: each particle turns at its own speed, picked between the two values once
@@ -200,6 +205,7 @@ public:
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Rotation Over Life"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
 // Stretches particles along their direction of flight, so fast particles become streaks
@@ -217,6 +223,44 @@ public:
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Size Over Velocity"; }
     void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
+};
+
+// Pushes particles with a vector field placed in the emitter, like Unreal's local vector field.
+// The field's box (VectorField::boundsMin..boundsMax, times `scale`) sits at `offset` and
+// `rotationDegrees` in emitter space and turns at `rotationRateDegrees` (Euler angles per
+// second). Inside it the field vector f (turned with the box) times `intensity` acts as
+//   velocity = lerp(velocity + f * dt, f, blend),  blend = 1 - (1 - tightness)^(30 dt)
+// so tightness 0 is a pure force (an acceleration) and 1 makes particles move with the field.
+// Along a tiled axis the field repeats forever; along the others it ends at the box.
+class VectorFieldModule final : public UpdateModule
+{
+public:
+    std::shared_ptr<const VectorField> field; // none: no effect
+    Float3 offset{};
+    Float3 rotationDegrees{};
+    Float3 rotationRateDegrees{};
+    float scale = 1.0f;
+    float intensity = 1.0f;
+    float tightness = 0.0f;
+    bool tileX = false;
+    bool tileY = false;
+    bool tileZ = false;
+
+    // The field's placement at one moment.
+    struct Placement
+    {
+        Matrix4x4 simulationToUvw; // simulation space -> 0..1 in the box
+        Quat fieldToSimulation;    // turns field vectors into simulation space
+        float velocityBlend = 0.0f;
+    };
+    // False if there is no valid field.
+    bool GetPlacement(const UpdateContext& context, Placement& placement) const;
+
+    void Reflect(ParameterVisitor& visitor) override;
+    std::string_view GetTypeName() const override { return "Vector Field"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
 // ---------------------------------------------------------------------------------------------

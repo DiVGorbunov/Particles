@@ -27,11 +27,42 @@ struct WebGLBuffer
 struct WebGLTexture
 {
     GLuint id = 0;
+    GLenum target = GL_TEXTURE_2D; // or GL_TEXTURE_3D
+    Format format = Format::RGBA8Unorm;
     uint32_t width = 0;
     uint32_t height = 0;
+    uint32_t depth = 1;
     bool mipmapped = false;
+    bool renderTarget = false;
     std::string debugName;
 };
+
+// A framebuffer object for one set of color target textures, kept while they live.
+struct WebGLFramebuffer
+{
+    GLuint id = 0;
+    std::array<GLuint, kMaxColorTargets> textures{}; // GL texture ids, 0 past the last
+};
+
+// Internal format and upload format/type of a texture format; internalFormat 0 = unsupported.
+struct GLTextureFormat
+{
+    GLenum internalFormat = 0;
+    GLenum format = 0;
+    GLenum type = 0;
+    bool isFloat = false;
+};
+
+constexpr GLTextureFormat ToGLTextureFormat(Format format)
+{
+    switch (format)
+    {
+    case Format::RGBA8Unorm:  return { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false };
+    case Format::RGBA16Float: return { GL_RGBA16F, GL_RGBA, GL_FLOAT, true };
+    case Format::RGBA32Float: return { GL_RGBA32F, GL_RGBA, GL_FLOAT, true };
+    default:                  return {};
+    }
+}
 
 struct WebGLTextureBinding
 {

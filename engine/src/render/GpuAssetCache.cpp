@@ -3,6 +3,7 @@
 #include "particles/core/Image.h"
 #include "particles/core/Log.h"
 #include "particles/core/Mesh.h"
+#include "particles/core/VectorField.h"
 #include "particles/rhi/Device.h"
 
 #include <algorithm>
@@ -33,8 +34,13 @@ void GpuAssetCache::Shutdown()
     {
         Destroy(mesh.buffers);
     }
+    for (CachedField& field : m_fields)
+    {
+        m_device->Destroy(field.handle);
+    }
     m_textures.clear();
     m_meshes.clear();
+    m_fields.clear();
     m_device = nullptr;
 }
 
@@ -70,6 +76,48 @@ rhi::TextureHandle GpuAssetCache::GetTexture(const std::shared_ptr<const Image>&
                  image->height, image->pixels.size());
     }
     m_textures.push_back({ image, handle });
+    return handle;
+}
+
+rhi::TextureHandle GpuAssetCache::GetVectorField(const std::shared_ptr<const VectorField>& field)
+{
+    if (!field || m_device == nullptr)
+    {
+        return {};
+    }
+    const auto cached = std::ranges::find(m_fields, field, &CachedField::field);
+    if (cached != m_fields.end())
+    {
+        return cached->handle;
+    }
+
+    rhi::TextureHandle handle;
+    if (field->IsValid())
+    {
+        // Same cell order as the field: x fastest, then y, then z.
+        std::vector<float> texels(field->vectors.size() * 4);
+        for (size_t i = 0; i < field->vectors.size(); ++i)
+        {
+            texels[i * 4 + 0] = field->vectors[i].x;
+            texels[i * 4 + 1] = field->vectors[i].y;
+            texels[i * 4 + 2] = field->vectors[i].z;
+        }
+        handle = m_device->CreateTexture({
+            .dimension = rhi::TextureDimension::Texture3D,
+            .width = field->sizeX,
+            .height = field->sizeY,
+            .depth = field->sizeZ,
+            .format = rhi::Format::RGBA16Float,
+            .initialData = texels.data(),
+            .debugName = field->name,
+        });
+    }
+    else
+    {
+        LogError("Vector field '{}' is invalid ({}x{}x{}, {} vectors); it has no effect on the GPU", field->name,
+                 field->sizeX, field->sizeY, field->sizeZ, field->vectors.size());
+    }
+    m_fields.push_back({ field, handle });
     return handle;
 }
 
@@ -138,6 +186,14 @@ void GpuAssetCache::ReleaseUnused()
             return false;
         }
         Destroy(mesh.buffers);
+        return true;
+    });
+    std::erase_if(m_fields, [this](const CachedField& field) {
+        if (field.field.use_count() > 1)
+        {
+            return false;
+        }
+        m_device->Destroy(field.handle);
         return true;
     });
     // An image only the cache still references belongs to no asset any more.

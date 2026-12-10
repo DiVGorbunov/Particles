@@ -254,16 +254,44 @@ void WebGLDevice::Destroy(BufferHandle handle)
 
 TextureHandle WebGLDevice::CreateTexture(const TextureDesc& desc)
 {
-    if (desc.width == 0 || desc.height == 0 || desc.width > m_caps.maxTextureSize ||
-        desc.height > m_caps.maxTextureSize)
+    const bool is3D = desc.dimension == TextureDimension::Texture3D;
+    const uint32_t maxSize = is3D ? m_caps.maxTexture3DSize : m_caps.maxTextureSize;
+    const uint32_t depth = is3D ? desc.depth : 1;
+    if (desc.width == 0 || desc.height == 0 || depth == 0 || desc.width > maxSize || desc.height > maxSize ||
+        depth > maxSize)
     {
-        LogError("WebGL2: texture '{}' has an invalid size {}x{} (limit {})", desc.debugName, desc.width,
-                 desc.height, m_caps.maxTextureSize);
+        LogError("WebGL2: texture '{}' has an invalid size {}x{}x{} (limit {})", desc.debugName, desc.width,
+                 desc.height, depth, maxSize);
         return {};
     }
-    if (desc.format != Format::RGBA8Unorm || desc.initialData == nullptr)
+    const GLTextureFormat format = ToGLTextureFormat(desc.format);
+    if (format.internalFormat == 0)
     {
-        LogError("WebGL2: texture '{}' needs RGBA8Unorm initial data", desc.debugName);
+        LogError("WebGL2: texture '{}' has an unsupported format", desc.debugName);
+        return {};
+    }
+    if (desc.renderTarget)
+    {
+        if (is3D || desc.generateMips)
+        {
+            LogError("WebGL2: render target '{}' must be 2D without mips", desc.debugName);
+            return {};
+        }
+        if (format.isFloat && !m_caps.floatRenderTargets)
+        {
+            LogError("WebGL2: render target '{}' needs float render targets (EXT_color_buffer_float)",
+                     desc.debugName);
+            return {};
+        }
+    }
+    else if (desc.initialData == nullptr)
+    {
+        LogError("WebGL2: texture '{}' needs initial data", desc.debugName);
+        return {};
+    }
+    if (desc.generateMips && (is3D || desc.format != Format::RGBA8Unorm))
+    {
+        LogError("WebGL2: texture '{}': mips are built for 2D RGBA8Unorm textures only", desc.debugName);
         return {};
     }
     if (!MakeCurrent())
@@ -272,35 +300,123 @@ TextureHandle WebGLDevice::CreateTexture(const TextureDesc& desc)
     }
 
     WebGLTexture texture;
+    texture.target = is3D ? GL_TEXTURE_3D : GL_TEXTURE_2D;
+    texture.format = desc.format;
     texture.width = desc.width;
     texture.height = desc.height;
+    texture.depth = depth;
     texture.mipmapped = desc.generateMips;
+    texture.renderTarget = desc.renderTarget;
     texture.debugName = desc.debugName;
 
     // Remember the binding of the unit we use, so recorded draws are not disturbed.
     GLint previous = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+    glGetIntegerv(is3D ? GL_TEXTURE_BINDING_3D : GL_TEXTURE_BINDING_2D, &previous);
 
     glGenTextures(1, &texture.id);
-    glBindTexture(GL_TEXTURE_2D, texture.id);
+    glBindTexture(texture.target, texture.id);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height), 0,
-                 GL_RGBA, GL_UNSIGNED_BYTE, desc.initialData);
+    const auto width = static_cast<GLsizei>(desc.width);
+    const auto height = static_cast<GLsizei>(desc.height);
+    if (is3D)
+    {
+        glTexImage3D(GL_TEXTURE_3D, 0, static_cast<GLint>(format.internalFormat), width, height,
+                     static_cast<GLsizei>(depth), 0, format.format, format.type, desc.initialData);
+    }
+    else
+    {
+        // A render target without data starts zeroed in WebGL; other APIs leave it undefined.
+        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format.internalFormat), width, height, 0, format.format,
+                     format.type, desc.initialData);
+    }
     if (desc.generateMips)
     {
         glGenerateMipmap(GL_TEXTURE_2D);
     }
-    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+    glBindTexture(texture.target, static_cast<GLuint>(previous));
 
     return m_textures.Add(std::move(texture));
 }
 
 void WebGLDevice::Destroy(TextureHandle handle)
 {
-    if (std::optional<WebGLTexture> texture = m_textures.Remove(handle); texture && MakeCurrent())
+    std::optional<WebGLTexture> texture = m_textures.Remove(handle);
+    if (!texture || !MakeCurrent())
     {
-        glDeleteTextures(1, &texture->id);
+        return;
     }
+    // Framebuffers that render into it go with it.
+    std::erase_if(m_framebuffers, [id = texture->id](const WebGLFramebuffer& framebuffer) {
+        if (std::ranges::find(framebuffer.textures, id) == framebuffer.textures.end())
+        {
+            return false;
+        }
+        glDeleteFramebuffers(1, &framebuffer.id);
+        return true;
+    });
+    glDeleteTextures(1, &texture->id);
+}
+
+GLuint WebGLDevice::GetFramebuffer(std::span<const TextureHandle> targets, Extent2D& extent)
+{
+    if (targets.empty() || targets.size() > m_caps.maxColorTargets)
+    {
+        LogError("WebGL2: a render pass needs 1 to {} color targets, not {}", m_caps.maxColorTargets, targets.size());
+        return 0;
+    }
+    std::array<GLuint, kMaxColorTargets> ids{};
+    for (size_t i = 0; i < targets.size(); ++i)
+    {
+        const WebGLTexture* texture = m_textures.Get(targets[i]);
+        if (texture == nullptr || !texture->renderTarget)
+        {
+            LogError("WebGL2: render pass color target {} is not a valid render target texture", i);
+            return 0;
+        }
+        const Extent2D size = { texture->width, texture->height };
+        if (i == 0)
+        {
+            extent = size;
+        }
+        else if (size != extent)
+        {
+            LogError("WebGL2: render pass color targets differ in size ('{}' is {}x{}, the first {}x{})",
+                     texture->debugName, size.width, size.height, extent.width, extent.height);
+            return 0;
+        }
+        ids[i] = texture->id;
+    }
+
+    for (const WebGLFramebuffer& framebuffer : m_framebuffers)
+    {
+        if (framebuffer.textures == ids)
+        {
+            return framebuffer.id;
+        }
+    }
+
+    WebGLFramebuffer framebuffer;
+    framebuffer.textures = ids;
+    glGenFramebuffers(1, &framebuffer.id);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.id);
+    std::array<GLenum, kMaxColorTargets> drawBuffers{};
+    for (size_t i = 0; i < targets.size(); ++i)
+    {
+        const auto attachment = static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D, ids[i], 0);
+        drawBuffers[i] = attachment;
+    }
+    glDrawBuffers(static_cast<GLsizei>(targets.size()), drawBuffers.data());
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (status != GL_FRAMEBUFFER_COMPLETE)
+    {
+        LogError("WebGL2: framebuffer of {} color targets is incomplete (status 0x{:X})", targets.size(), status);
+        glDeleteFramebuffers(1, &framebuffer.id);
+        return 0;
+    }
+    m_framebuffers.push_back(framebuffer);
+    return framebuffer.id;
 }
 
 GLuint WebGLDevice::GetSampler(const SamplerState& state, bool mipmapped)
@@ -314,6 +430,7 @@ GLuint WebGLDevice::GetSampler(const SamplerState& state, bool mipmapped)
         glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(ToGLMagFilter(state.filter)));
         glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, static_cast<GLint>(ToGL(state.address)));
         glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, static_cast<GLint>(ToGL(state.address)));
+        glSamplerParameteri(sampler, GL_TEXTURE_WRAP_R, static_cast<GLint>(ToGL(state.address)));
     }
     return sampler;
 }
@@ -512,7 +629,12 @@ void WebGLDevice::QueryCaps()
     m_caps = {};
     m_caps.computeShaders = false;
     m_caps.clipSpaceDepthZeroToOne = false;
+    // Rendering into float textures is an extension in WebGL2, though desktop browsers have it.
+    m_caps.floatRenderTargets = emscripten_webgl_enable_extension(m_context, "EXT_color_buffer_float") != 0;
     m_caps.maxTextureSize = GetGLInteger(GL_MAX_TEXTURE_SIZE);
+    m_caps.maxTexture3DSize = GetGLInteger(GL_MAX_3D_TEXTURE_SIZE);
+    m_caps.maxColorTargets = std::clamp(std::min(GetGLInteger(GL_MAX_DRAW_BUFFERS), GetGLInteger(GL_MAX_COLOR_ATTACHMENTS)),
+                                        1u, kMaxColorTargets);
     m_caps.maxVertexAttributes = GetGLInteger(GL_MAX_VERTEX_ATTRIBS);
     m_caps.maxUniformBufferSize = GetGLInteger(GL_MAX_UNIFORM_BLOCK_SIZE);
     m_caps.uniformBufferOffsetAlignment = std::max(GetGLInteger(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT), 1u);
@@ -549,6 +671,11 @@ void WebGLDevice::ReleaseAllResources()
                    leaked, m_buffers.Count(), m_textures.Count(), m_shaders.Count(), m_pipelines.Count());
     }
 
+    for (const WebGLFramebuffer& framebuffer : m_framebuffers)
+    {
+        glDeleteFramebuffers(1, &framebuffer.id);
+    }
+    m_framebuffers.clear();
     m_buffers.ForEach([](WebGLBuffer& buffer) { glDeleteBuffers(1, &buffer.id); });
     m_textures.ForEach([](WebGLTexture& texture) { glDeleteTextures(1, &texture.id); });
     m_shaders.ForEach([](WebGLShader& shader) { glDeleteShader(shader.id); });

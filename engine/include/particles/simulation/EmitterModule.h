@@ -1,5 +1,7 @@
 #pragma once
 
+#include "particles/core/Transform.h"
+
 #include <cstdint>
 #include <string_view>
 
@@ -7,6 +9,7 @@ namespace particles {
 
 class ParameterVisitor;
 class Random;
+struct GpuSimulationDesc;
 struct ParticleData;
 
 // The stage of the emitter a module runs in.
@@ -28,6 +31,11 @@ struct SpawnContext
 struct UpdateContext
 {
     float deltaTime = 0.0f;
+    double time = 0.0; // emitter time at the end of the step
+    // Emitter space -> the space particles live in: the emitter's world placement for World
+    // simulation space, identity for Local. Modules that place something in the emitter
+    // (a vector field) use it.
+    Transform emitterToSimulation;
 };
 
 // Base of all emitter modules. A module holds parameters only (public fields, edited by
@@ -87,6 +95,13 @@ public:
     ModuleStage GetStage() const final { return ModuleStage::Update; }
 
     virtual void Update(ParticleData& particles, const UpdateContext& context) const = 0;
+
+    // GPU emitters: adds what this module does to the GPU simulation of the step and returns
+    // true, or returns false if the GPU cannot run it (then it has no effect there).
+    virtual bool AppendToGpuSimulation(GpuSimulationDesc& /*desc*/, const UpdateContext& /*context*/) const
+    {
+        return false;
+    }
 };
 
 } // namespace particles

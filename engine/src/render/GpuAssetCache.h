@@ -10,6 +10,7 @@ namespace particles {
 
 struct Image;
 struct Mesh;
+struct VectorField;
 
 namespace rhi {
 class IDevice;
@@ -25,9 +26,9 @@ struct GpuMesh
     explicit operator bool() const { return indexCount > 0; }
 };
 
-// GPU copies of the images and meshes that assets and scene components draw with, shared by
-// every renderer of a frame. Each is uploaded on first use and released once nothing but the
-// cache references it any more.
+// GPU copies of the images, meshes and vector fields that assets and scene components draw
+// with, shared by every renderer of a frame. Each is uploaded on first use and released once
+// nothing but the cache references it any more.
 class GpuAssetCache
 {
 public:
@@ -48,8 +49,12 @@ public:
     // draws its default mesh).
     GpuMesh GetMesh(const std::shared_ptr<const Mesh>& mesh);
 
-    // Once per frame, before anything asks for textures or meshes: frees those whose image or
-    // mesh only the cache still references.
+    // `field` as a 3D RGBA16Float texture (xyz: the vector, cell (0, 0, 0) first); a null
+    // handle if `field` is null or could not be uploaded.
+    rhi::TextureHandle GetVectorField(const std::shared_ptr<const VectorField>& field);
+
+    // Once per frame, before anything asks for textures or meshes: frees those whose image,
+    // mesh or field only the cache still references.
     void ReleaseUnused();
 
 private:
@@ -65,11 +70,18 @@ private:
         GpuMesh buffers; // null handles if the mesh could not be uploaded
     };
 
+    struct CachedField
+    {
+        std::shared_ptr<const VectorField> field;
+        rhi::TextureHandle handle; // null if the field could not be uploaded
+    };
+
     void Destroy(GpuMesh& buffers);
 
     rhi::IDevice* m_device = nullptr;
     std::vector<CachedTexture> m_textures;
     std::vector<CachedMesh> m_meshes;
+    std::vector<CachedField> m_fields;
 };
 
 } // namespace particles

@@ -1,6 +1,7 @@
 #include "particles/simulation/Modules.h"
 
 #include "particles/core/Random.h"
+#include "particles/simulation/GpuSimulation.h"
 #include "particles/simulation/Parameters.h"
 #include "particles/simulation/ParticleData.h"
 
@@ -189,6 +190,141 @@ void RotationOverLifeModule::Update(ParticleData& particles, const UpdateContext
     }
 }
 
+namespace {
+
+bool Inside(float u, bool tiled)
+{
+    return tiled || (u >= 0.0f && u <= 1.0f);
+}
+
+} // namespace
+
+bool VectorFieldModule::GetPlacement(const UpdateContext& context, Placement& placement) const
+{
+    if (!field || !field->IsValid() || !(scale > 0.0f))
+    {
+        return false;
+    }
+    // The box turns over time; wrap the angle so it keeps its precision.
+    const auto turned = [&](float base, float rate) {
+        return base + static_cast<float>(std::fmod(static_cast<double>(rate) * context.time, 360.0));
+    };
+    const Float3 angles = { turned(rotationDegrees.x, rotationRateDegrees.x),
+                            turned(rotationDegrees.y, rotationRateDegrees.y),
+                            turned(rotationDegrees.z, rotationRateDegrees.z) };
+    const Transform fieldToEmitter = { offset, Quat::FromEulerDegrees(angles), scale };
+    const Transform fieldToSimulation = context.emitterToSimulation * fieldToEmitter;
+
+    // Field space -> 0..1 in the box: subtract the minimum, divide by the size per axis.
+    const Float3 size = field->GetBoundsSize();
+    Matrix4x4 boxToUvw;
+    boxToUvw.columns[0][0] = 1.0f / size.x;
+    boxToUvw.columns[1][1] = 1.0f / size.y;
+    boxToUvw.columns[2][2] = 1.0f / size.z;
+    boxToUvw.SetColumn(3, { -field->boundsMin.x / size.x, -field->boundsMin.y / size.y, -field->boundsMin.z / size.z },
+                       1.0f);
+    placement.simulationToUvw = boxToUvw * fieldToSimulation.Inverse().ToMatrix();
+    placement.fieldToSimulation = fieldToSimulation.rotation;
+
+    // The share of the field velocity taken per step, the same per second at any frame rate.
+    const float keep = std::clamp(1.0f - tightness, 0.0f, 1.0f);
+    placement.velocityBlend = 1.0f - std::pow(keep, 30.0f * context.deltaTime);
+    return true;
+}
+
+void VectorFieldModule::Update(ParticleData& particles, const UpdateContext& context) const
+{
+    Placement placement;
+    if (!GetPlacement(context, placement))
+    {
+        return;
+    }
+    for (uint32_t i = 0; i < particles.count; ++i)
+    {
+        const Float3 uvw = placement.simulationToUvw.TransformPoint(particles.position[i]);
+        if (!Inside(uvw.x, tileX) || !Inside(uvw.y, tileY) || !Inside(uvw.z, tileZ))
+        {
+            continue;
+        }
+        const Float3 force =
+            placement.fieldToSimulation.Rotate(field->Sample(uvw, tileX, tileY, tileZ)) * intensity;
+        Float3& velocity = particles.velocity[i];
+        velocity = Lerp(velocity + force * context.deltaTime, force, placement.velocityBlend);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// GPU simulation: each Update module adds its part to the program the GPU runs.
+// ---------------------------------------------------------------------------------------------
+
+bool GravityModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& /*context*/) const
+{
+    desc.acceleration += acceleration;
+    return true;
+}
+
+bool DragModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const
+{
+    desc.damping *= std::exp(-std::max(drag, 0.0f) * context.deltaTime);
+    return true;
+}
+
+bool SizeOverLifeModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& /*context*/) const
+{
+    desc.sizeOverLife = curve; // the last one wins, as on the CPU
+    return true;
+}
+
+bool ColorOverLifeModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& /*context*/) const
+{
+    desc.colorOverLife = gradient;
+    return true;
+}
+
+bool RotationOverLifeModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& /*context*/) const
+{
+    if (desc.spin)
+    {
+        return false; // one spin per particle on the GPU
+    }
+    desc.spin = true;
+    desc.minSpinSpeed = DegreesToRadians(speedDegrees.min);
+    desc.maxSpinSpeed = DegreesToRadians(speedDegrees.max);
+    desc.randomSpinDirection = randomDirection;
+    desc.spinCurve = curve;
+    return true;
+}
+
+bool SizeOverVelocityModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& /*context*/) const
+{
+    desc.stretch = true;
+    desc.lengthPerSpeed = std::max(lengthPerSpeed, 0.0f);
+    desc.maxStretch = std::max(maxStretch, 1.0f);
+    return true;
+}
+
+bool VectorFieldModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const
+{
+    if (desc.vectorFields.size() >= kMaxGpuVectorFields)
+    {
+        return false;
+    }
+    Placement placement;
+    if (!GetPlacement(context, placement))
+    {
+        return true; // no field: nothing to do, on the GPU as well
+    }
+    desc.vectorFields.push_back({
+        .field = field,
+        .simulationToUvw = placement.simulationToUvw,
+        .fieldToSimulation = Matrix4x4::FromTranslationRotationScale({}, placement.fieldToSimulation, 1.0f),
+        .intensity = intensity,
+        .velocityBlend = placement.velocityBlend,
+        .tile = { tileX, tileY, tileZ },
+    });
+    return true;
+}
+
 void SizeOverVelocityModule::Update(ParticleData& particles, const UpdateContext& /*context*/) const
 {
     const float secondsOfPath = std::max(lengthPerSpeed, 0.0f);
@@ -221,13 +357,13 @@ constexpr FloatHint kSecondsHint = { 0.0f, 20.0f, 0.05f };
 
 void SpawnRateModule::Reflect(ParameterVisitor& visitor)
 {
-    visitor.Float({ "rate", "Rate (per second)" }, rate, { 0.0f, 2000.0f, 1.0f });
+    visitor.Float({ "rate", "Rate (per second)" }, rate, { 0.0f, 50000.0f, 1.0f });
 }
 
 void SpawnBurstModule::Reflect(ParameterVisitor& visitor)
 {
     visitor.Float({ "time", "Time" }, time, kSecondsHint);
-    visitor.UInt({ "count", "Count" }, count, 0, 10000);
+    visitor.UInt({ "count", "Count" }, count, 0, 1000000);
     visitor.Float({ "interval", "Interval (0 = once)" }, interval, kSecondsHint);
 }
 
@@ -301,6 +437,20 @@ void RotationOverLifeModule::Reflect(ParameterVisitor& visitor)
     visitor.Curve({ "curve", "Speed multiplier" }, curve, { -5.0f, 5.0f, 0.05f });
 }
 
+void VectorFieldModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.VectorFieldValue({ "field", "Field" }, field);
+    visitor.Float({ "intensity", "Intensity" }, intensity, { 0.0f, 50.0f, 0.1f });
+    visitor.Float({ "tightness", "Tightness" }, tightness, { 0.0f, 1.0f, 0.01f });
+    visitor.Float({ "scale", "Scale" }, scale, { 0.05f, 20.0f, 0.05f });
+    visitor.Vector({ "offset", "Offset" }, offset, { -20.0f, 20.0f, 0.05f });
+    visitor.Vector({ "rotation", "Rotation (degrees)" }, rotationDegrees, { -360.0f, 360.0f, 1.0f });
+    visitor.Vector({ "rotationRate", "Rotation rate (degrees/s)" }, rotationRateDegrees, { -360.0f, 360.0f, 1.0f });
+    visitor.Bool({ "tileX", "Tile X" }, tileX);
+    visitor.Bool({ "tileY", "Tile Y" }, tileY);
+    visitor.Bool({ "tileZ", "Tile Z" }, tileZ);
+}
+
 void SizeOverVelocityModule::Reflect(ParameterVisitor& visitor)
 {
     visitor.Float({ "lengthPerSpeed", "Length per speed (s)" }, lengthPerSpeed, { 0.0f, 1.0f, 0.005f });
@@ -346,6 +496,7 @@ std::span<const ModuleType> GetModuleTypes()
         Describe<ColorOverLifeModule>("ColorOverLife"),
         Describe<RotationOverLifeModule>("RotationOverLife"),
         Describe<SizeOverVelocityModule>("SizeOverVelocity"),
+        Describe<VectorFieldModule>("VectorField"),
     };
     return types;
 }

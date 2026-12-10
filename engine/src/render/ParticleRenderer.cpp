@@ -2,6 +2,7 @@
 
 #include "particles/core/Log.h"
 #include "particles/simulation/ParticleSystemInstance.h"
+#include "render/GpuParticleRenderer.h"
 #include "render/MeshParticleRenderer.h"
 #include "render/RibbonRenderer.h"
 #include "render/SpriteRenderer.h"
@@ -16,6 +17,10 @@ ParticleRenderer::ParticleRenderer()
     m_typeRenderers.push_back(std::make_unique<SpriteRenderer>());
     m_typeRenderers.push_back(std::make_unique<RibbonRenderer>());
     m_typeRenderers.push_back(std::make_unique<MeshParticleRenderer>());
+    // Not a renderer type: draws every emitter simulated on the GPU.
+    auto gpuRenderer = std::make_unique<GpuParticleRenderer>();
+    m_gpuRenderer = gpuRenderer.get();
+    m_typeRenderers.push_back(std::move(gpuRenderer));
 }
 
 ParticleRenderer::~ParticleRenderer()
@@ -30,6 +35,12 @@ bool ParticleRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
     {
         if (!typeRenderer->Init(device, assets))
         {
+            if (typeRenderer.get() == m_gpuRenderer)
+            {
+                // CPU emitters can still be drawn.
+                LogError("Could not create the GPU particle renderer; GPU emitters are not drawn");
+                continue;
+            }
             LogError("Could not create the '{}' particle renderer", typeRenderer->GetTypeId());
             Shutdown();
             return false;
@@ -61,13 +72,19 @@ void ParticleRenderer::BeginFrame(const Matrix4x4& view)
 
 void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld)
 {
-    if (m_device == nullptr || emitter.GetParticles().count == 0)
+    if (m_device == nullptr)
+    {
+        return;
+    }
+    // A GPU emitter is submitted even with no particles: its renderer keeps its storage while
+    // it is submitted.
+    if (!emitter.IsGpu() && emitter.GetParticleCount() == 0)
     {
         return;
     }
 
     const std::string_view typeId = emitter.GetAsset().renderer->GetTypeId();
-    ParticleTypeRenderer* typeRenderer = FindTypeRenderer(typeId);
+    ParticleTypeRenderer* typeRenderer = emitter.IsGpu() ? m_gpuRenderer : FindTypeRenderer(typeId);
     if (typeRenderer == nullptr)
     {
         if (std::ranges::find(m_reportedTypes, typeId) == m_reportedTypes.end())
@@ -92,6 +109,14 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
     if (!canExtendLastBatch || draws.back().batch != batch)
     {
         draws.push_back({ typeRenderer, batch });
+    }
+}
+
+void ParticleRenderer::Simulate(rhi::ICommandList& commands)
+{
+    if (m_device != nullptr)
+    {
+        m_gpuRenderer->Simulate(commands);
     }
 }
 
@@ -128,6 +153,11 @@ void ParticleRenderer::DrawList(const std::vector<DrawItem>& draws, rhi::IComman
     {
         item.renderer->DrawBatch(commands, frameConstants, item.batch);
     }
+}
+
+uint32_t ParticleRenderer::GetDrawCallCount() const
+{
+    return static_cast<uint32_t>(m_opaqueDraws.size() + m_translucentDraws.size()) + m_gpuRenderer->GetPassCount();
 }
 
 uint32_t ParticleRenderer::GetParticleCount() const

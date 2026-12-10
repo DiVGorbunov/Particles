@@ -7,7 +7,9 @@
 #include <emscripten/html5_webgl.h>
 
 #include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace particles::rhi {
 
@@ -61,6 +63,9 @@ public:
     const WebGLTexture* GetTexture(TextureHandle handle) const { return m_textures.Get(handle); }
     // A GL sampler object for this state, created on first use and shared.
     GLuint GetSampler(const SamplerState& state, bool mipmapped);
+    // The framebuffer that renders into these render target textures, created on first use;
+    // 0 (and logged) if they are not valid targets of one size. `extent` receives their size.
+    GLuint GetFramebuffer(std::span<const TextureHandle> targets, Extent2D& extent);
 
 private:
     bool MakeCurrent() const;
@@ -80,6 +85,7 @@ private:
     HandlePool<TextureHandle, WebGLTexture> m_textures;
     HandlePool<ShaderHandle, WebGLShader> m_shaders;
     HandlePool<PipelineHandle, WebGLPipeline> m_pipelines;
+    std::vector<WebGLFramebuffer> m_framebuffers;
 
     // Sampler objects indexed by [filter][address][mipmapped].
     GLuint m_samplers[2][3][2] = {};

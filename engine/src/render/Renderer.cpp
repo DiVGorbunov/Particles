@@ -111,8 +111,11 @@ RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
             m_particleRenderer.Submit(emitter, system.systemToWorld);
         }
     }
+    // GPU particles move in passes of their own, before the main pass draws them.
+    m_particleRenderer.Simulate(*commands);
 
     commands->BeginRenderPass({
+        .colorTargets = {}, // the swapchain
         .colorLoadOp = rhi::LoadOp::Clear,
         .clearColor = clearColor,
         .depthLoadOp = rhi::LoadOp::Clear,

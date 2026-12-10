@@ -9,6 +9,10 @@ namespace {
 
 // Options in enum value order.
 constexpr ChoiceOption kSimulationSpaceNames[] = { { "Local", "Local" }, { "World", "World" } };
+constexpr ChoiceOption kSimulationTargetNames[] = { { "CPU", "CPU" }, { "GPU", "GPU" } };
+
+// GPU emitters keep their particles in textures, so they can hold many more.
+constexpr uint32_t kMaxParticlesLimit = 1000000;
 
 template <typename Base>
 EmitterModule* Append(std::vector<std::unique_ptr<Base>>& stack, std::unique_ptr<EmitterModule> module)
@@ -29,8 +33,9 @@ bool Erase(std::vector<std::unique_ptr<Base>>& stack, const EmitterModule* modul
 void EmitterAsset::ReflectSettings(ParameterVisitor& visitor)
 {
     visitor.Text({ "name", "Name" }, name);
-    visitor.UInt({ "maxParticles", "Max particles" }, maxParticles, 1, 100000);
+    visitor.UInt({ "maxParticles", "Max particles" }, maxParticles, 1, kMaxParticlesLimit);
     visitor.Enum({ "simulationSpace", "Simulation space" }, simulationSpace, kSimulationSpaceNames);
+    visitor.Enum({ "simulationTarget", "Simulation" }, simulationTarget, kSimulationTargetNames);
     visitor.Vector({ "offset", "Offset" }, offset, { -20.0f, 20.0f, 0.05f });
     visitor.Vector({ "rotation", "Rotation (degrees)" }, rotationDegrees, { -360.0f, 360.0f, 1.0f });
 }

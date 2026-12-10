@@ -4,6 +4,7 @@
 #include "particles/core/Image.h"
 #include "particles/core/Math.h"
 #include "particles/core/Mesh.h"
+#include "particles/core/VectorField.h"
 
 #include <cstdint>
 #include <functional>
@@ -68,6 +69,7 @@ public:
     virtual void Gradient(const ParameterName& name, ColorGradient& value) = 0;
     virtual void Texture(const ParameterName& name, std::shared_ptr<const Image>& value) = 0;
     virtual void MeshValue(const ParameterName& name, std::shared_ptr<const Mesh>& value) = 0;
+    virtual void VectorFieldValue(const ParameterName& name, std::shared_ptr<const VectorField>& value) = 0;
 
     // A choice between named options; `get` / `set` work with the option index.
     virtual void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()> get,

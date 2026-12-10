@@ -6,7 +6,7 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 
 ## Current state
 
-- `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and CPU particle simulation;
+- `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and particle simulation on the CPU or the GPU;
 - a scene of objects with components; a particle system is a `ParticleSystemComponent`, the camera is a `CameraComponent`;
 - 3D view: a perspective camera, billboard particles, static meshes, a reference grid on the XZ plane;
 - mouse navigation in the viewport: right button orbits around a point, left button pans along the camera axes, the wheel zooms;
@@ -17,10 +17,12 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 - ribbons: an emitter's particles joined in spawn order into a smooth camera-facing strip, for trails;
 - meshes: FBX models (read with [ufbx](https://github.com/ufbx/ufbx)) with an embedded albedo texture, unlit (no lights or shadows yet). A scene object draws one with a `MeshComponent`; the Mesh renderer type draws a copy per particle, each tumbling about its own axis or pointing along its velocity. Both are drawn with instancing;
 - an `Opaque` blend mode for every renderer type: depth write, a cutout at alpha 0.5, drawn before everything translucent;
-- the demo: ten separate systems.
+- **GPU particles**: an emitter can be simulated on the GPU instead (WebGL2 has no compute shaders, so the particles live in float textures and move in render passes); hundreds of thousands of particles at 60 FPS, drawn as sprites;
+- **vector fields**, as in Unreal: a 3D grid of vectors (imported from an `.fga` file or generated: curl noise, a tornado) placed in the emitter as a box that can turn, scale and tile; the Vector Field module pushes particles with it or makes them follow it, on the CPU and on the GPU;
+- the demo: twelve separate systems.
   - Front row along X: a fountain of round sparks, velocity-stretched streaks (additive), periodic bursts (alpha blend), cyan explosions from an 8×8 flipbook texture, and a column of smoke from a 5×5 flipbook texture (alpha blend, the puffs are turned and spin slowly).
   - Second row behind it (z = −4): Explosion, a blast every 2.5 s (8×6 flipbook, fire turning into dark smoke, alpha blend; one big puff with a few small ones around it); Fire, a campfire of flame tongues (8×8 flipbook, additive); Ribbons, two comets with glowing trails circling each other (ribbons behind orbiting sources, with sprite heads); Fireball, a bright flash every 2 s (5×4 flipbook, additive, with flying fragments).
-  - Third row (z = −8): Crystals, crystal shards thrown up from a crystal cluster that tumble as they fall (opaque mesh particles, the shard model with its own texture), with a soft additive glow.
+  - Third row (z = −8): Crystals, crystal shards thrown up from a crystal cluster that tumble as they fall (opaque mesh particles, the shard model with its own texture), with a soft additive glow. On its sides, GPU particles in vector fields: Curl Noise, about 50 000 motes streaming along a slowly turning curl-noise field that tiles in every direction; Vortex, a dust devil of about 25 000 velocity-stretched particles pulled in at the ground, swirled up the core of a tornado field and thrown out at the top.
   - Static meshes: a ring of stones around the campfire and the crystal cluster. They are child objects of their particle systems, so they move and go with them.
 
   Sprites are drawn with instancing.
@@ -41,7 +43,7 @@ editor/  (Qt)                engine/  (no Qt, static library)
 │ DemoScene ────────┼───────►│   ├─ scene/Scene                               │
 │ ViewportInput     │        │   │    └─ SceneObject (transform, hierarchy)   │
 │  └─ ViewportCamera│        │   │         ├─ ParticleSystemComponent         │
-│     Controller ───┼───────►│   │         │    └─ simulation/ (CPU)          │
+│     Controller ───┼───────►│   │         │    └─ simulation/ (CPU, GPU)     │
 │ EngineHost ───────┼───────►│   │         ├─ CameraComponent                 │
 │  rAF / QTimer     │        │   │         └─ MeshComponent                   │
 │ MainWindow (UI)   │        │   └─ render/Renderer   frame passes            │
@@ -51,8 +53,10 @@ editor/  (Qt)                engine/  (no Qt, static library)
                              │        └─ render/ParticleRenderer              │
                              │             ├─ render/SpriteRenderer           │
                              │             ├─ render/RibbonRenderer           │
-                             │             └─ render/MeshParticleRenderer     │
+                             │             ├─ render/MeshParticleRenderer     │
+                             │             └─ render/GpuParticleRenderer      │
                              │ core/Fbx  FBX file → Mesh (ufbx)               │
+                             │ core/VectorField  FGA files, generators        │
                              │ rhi/  IDevice, ICommandList, handles           │
                              │   ├─ rhi/webgl  WebGLDevice    ← now           │
                              │   └─ rhi/dx12   DX12Device     ← next          │
@@ -101,9 +105,10 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   - colour: a swatch button that opens R/G/B/A sliders on click;
   - curve and gradient: a list of keys (time, value) with "Add key" and "x" buttons;
   - texture: "Browse..." opens a file picker (the browser dialog on the web); the image is decoded by Qt and goes to the renderer at once;
-  - mesh: "Browse..." opens an `.fbx` file, read by the engine's FBX loader with its embedded texture; the row shows the file name and the triangle count, "x" goes back to the default cube.
+  - mesh: "Browse..." opens an `.fbx` file, read by the engine's FBX loader with its embedded texture; the row shows the file name and the triangle count, "x" goes back to the default cube;
+  - vector field: the row shows the field's name and grid size; "Change" opens a menu to generate curl noise or a vortex (picking the same pattern again gives the next seed, another variation) or to import an `.fga` file; "x" removes the field.
 
-  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, and offset and rotation inside the system; for `Renderer` its type (Sprite, Ribbon or Mesh) and that type's parameters: blend mode and texture, then alignment and flipbook for sprites, texture mode, tile length and subdivisions for ribbons, or the mesh, alignment and spin axis for meshes. Changing the type keeps the blend mode and texture.
+  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, simulation target (CPU or GPU), and offset and rotation inside the system; for `Renderer` its type (Sprite, Ribbon or Mesh) and that type's parameters: blend mode and texture, then alignment and flipbook for sprites, texture mode, tile length and subdivisions for ribbons, or the mesh, alignment and spin axis for meshes. Changing the type keeps the blend mode and texture.
 - **Buttons:**
   - `+ System` adds a new system "Particle System N" with one default emitter to the scene;
   - `+ Emitter` adds an emitter with a default set of modules (visible at once), `+ Module` opens a menu of all modules by stage;
@@ -112,7 +117,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 
   New and imported systems are placed in rows of five in front of the demo row, on its columns (z = 2.5, 5, ...), at the first spot with no other system next to it; the spot of a removed system becomes free again.
 - **Files:** `Export...` saves the selected system (any of its nodes may be selected) as `<name>.xml`: on the web the browser saves the file, on the desktop a save dialog opens. `Import...` opens a file picker, loads the system and adds it to the scene as a new object, like `+ System`. A parse error is shown at the bottom of the panel with its line number; of the warnings (unknown module, bad value) the first is shown there too, and all of them go to the console.
-- **Edits go straight into the asset**, and the running system picks them up on the next frame. Changes that make live particles invalid (an emitter added or removed, `maxParticles` or the simulation space changed) restart the system.
+- **Edits go straight into the asset**, and the running system picks them up on the next frame. Changes that make live particles invalid (an emitter added or removed, `maxParticles`, the simulation space or the simulation target changed) restart the system.
 - **How the table learns the parameters:** modules and emitter settings report them through `ParameterVisitor` ([Parameters.h](engine/include/particles/simulation/Parameters.h)): `Reflect(visitor)` calls `visitor.Float({ "drag", "Drag" }, drag, {min, max, step})` and so on. A parameter has two names: `id` is a stable key in files, `label` is the caption in the editor and can change without breaking files; enumeration options work the same way (`ChoiceOption`). The engine knows nothing about Qt. The list of all module types for the menu is `GetModuleTypes()` in [Modules.h](engine/include/particles/simulation/Modules.h); each type has a stable `id` for files.
 
 ### Particle system file format (XML)
@@ -121,7 +126,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 
 ```xml
 <ParticleSystem version="1" name="Sparks">
-  <Emitter name="Sparks" maxParticles="2000" simulationSpace="World" offset="0 0 0" rotation="0 0 0">
+  <Emitter name="Sparks" maxParticles="2000" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
     <Renderer type="Sprite" blendMode="Additive" alignment="Camera" frameWidth="0" ... loop="true" cycles="1"/>
     <Module type="SpawnRate" enabled="true" rate="450"/>
     <Module type="ConeShape" enabled="true" angle="30" radius="0.02" speed="1.3 2"/>
@@ -140,6 +145,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 - `<Renderer type>` is the renderer type's `id` (`Sprite`, `Ribbon`, `Mesh`), and the other attributes are that type's parameters. A file without `type` is read as `Sprite`, as files were before ribbons; an unknown type is skipped with a warning, and the emitter draws sprites.
 - **The texture is embedded in the file** (Base64), so the file is self-contained: the original image file (`encoding="file"`, `Image::sourceFile`), or raw RGBA8 when there is none (`encoding="rgba8"`, with `width` and `height`). The engine does not decode images: `LoadParticleSystemXml` asks the host (`ImageDecoder`), and the editor decodes them with Qt.
 - **So is the model** of a Mesh renderer: `<Mesh id="mesh" name="crystal.fbx" encoding="file">` holds the FBX file in Base64 (`Mesh::sourceFile`), and the loader reads it back with `LoadFbxMesh`, decoding its texture with the same `ImageDecoder`. A mesh built in memory has no file and is not saved; the emitter then loads with the default cube.
+- **Vector fields** are saved the cheap way when they can be: a generated field as its recipe, `<VectorField id="field" name="Vortex" generator="Vortex" resolution="32" frequency="3" seed="1"/>`, which the loader generates again (the same recipe gives the same vectors); an imported one as its `.fga` file in Base64 (`encoding="file"`, `VectorField::sourceFile`).
 - **Loading is tolerant:** whatever is missing from the file keeps its default; a bad value, an unknown attribute, element or module type is skipped with a warning (`ParticleSystemLoadResult::warnings`, with the line number). Only invalid XML and a foreign root element are errors.
 - The XML parser and writer are our own, with no dependencies ([core/Xml.h](engine/include/particles/core/Xml.h)): elements, attributes, text, entities, CDATA; comments and `<?...?>` are skipped. Base64 is in [core/Base64.h](engine/include/particles/core/Base64.h).
 - Save → load → save gives a byte-identical file (checked on the demo systems, including Flipbook with its texture).
@@ -153,7 +159,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   |---|---|---|
   | Spawn | how many particles are born per frame | `SpawnRate`, `SpawnBurst` |
   | Initialize | initial values of new particles | `ConeShape`, `SphereShape`, `OrbitLocation`, `InitLifetime`, `InitSize`, `InitColor`, `InitRotation` |
-  | Update | changes to live particles | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife`, `RotationOverLife`, `SizeOverVelocity` |
+  | Update | changes to live particles | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife`, `RotationOverLife`, `SizeOverVelocity`, `VectorField` |
   | Render | how to draw | a `RendererDesc` of the chosen type: `SpriteRendererDesc` (blend mode, alignment to the camera or along velocity, texture and its animation) `RibbonRendererDesc` (blend mode, texture, texture mode, subdivisions) or `MeshRendererDesc` (blend mode, mesh, texture, alignment, spin axis) |
 
 - **Modules have no state:** only parameters, and they process a whole range of particles at once. The emitter integrates `position += velocity * dt` after all Update modules.
@@ -179,7 +185,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 - **Simulation space:** `World` keeps particles in the world when the object moves; `Local` moves them with the object (in emitter space, that is, including its offset and rotation).
 - **Sprites** (`SpriteRenderer`) gathers the particles of all sprite emitters into one instance buffer and draws them in batches by blend mode and texture. Quads are turned to face the camera in the vertex shader (in view space) and rotated by `rotation`; with velocity alignment their X axis follows the projection of the velocity onto the screen plane and is stretched by `stretch`, and a streak gets shorter when flying towards or away from the camera.
 - **Draw order:** the result of alpha blending depends on order, so the particles of an `AlphaBlend` emitter are sorted back to front every frame (by view-space depth). Additive blending does not depend on order and is not sorted. `Opaque` emitters write depth and are drawn before all translucent ones, so their order does not matter either. Particle systems are drawn from the farthest to the nearest by the depth of their object, and the emitters inside a system in their order. Particles of different systems are not sorted against each other, so translucent systems that reach deep into one another may blend incorrectly.
-- **Frame:** `Renderer` writes `FrameConstants` (view and projection) to a uniform buffer once per frame; the grid (`GridRenderer`), meshes and particles all use it. The passes: scene meshes, opaque particles, the grid (its translucent lines blend over what is already drawn), translucent particles.
+- **Frame:** `Renderer` writes `FrameConstants` (view and projection) to a uniform buffer once per frame; the grid (`GridRenderer`), meshes and particles all use it. First the passes that move GPU particles (into their own textures), then the main pass: scene meshes, opaque particles, the grid (its translucent lines blend over what is already drawn), translucent particles.
 
 ### Renderer types (emitter type data)
 
@@ -194,7 +200,25 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 
   Alpha-blended mesh particles are sorted back to front; the triangles inside one mesh are not.
 - **Adding a type**: a `RendererDesc` subclass with `kTypeId`, `kTypeName` and `Reflect`; a line in the registry in [Renderers.cpp](engine/src/simulation/Renderers.cpp); a `ParticleTypeRenderer` created in `ParticleRenderer`'s constructor. The editor, XML and the rest of the engine need no changes.
-- **Only drawing is typed.** Unreal's Beam data (its own source/target simulation) and GPU sprites (simulation on the GPU) change how particles live, not only how they are drawn; they would need a simulation type beside the renderer type.
+- **Only drawing is typed.** Where particles are simulated is a separate emitter setting, `simulationTarget` (see [GPU particles](#gpu-particles)); GPU emitters are drawn as sprites whatever their renderer type. Unreal's Beam data (its own source/target simulation) would need a simulation type of its own.
+
+### GPU particles
+
+`EmitterAsset::simulationTarget = Gpu` keeps the emitter's particles in GPU memory ([GpuSimulation.h](engine/include/particles/simulation/GpuSimulation.h)). WebGL2 has no compute shaders, so the simulation is done in render passes into float textures, and nothing is ever read back.
+
+- **The CPU decides who is born and when slots free up.** Spawn and Initialize modules run on the CPU as usual, for the newborns of the step only. A particle's lifetime is fixed at birth, so `EmitterInstance` knows when each one dies: it keeps the death times in a min-heap, frees the slots of particles whose time has come and gives each newborn the lowest free slot, so the used slots stay packed at the start of the storage (`usedSlots`). The particle count needs no readback either.
+- **Update modules describe themselves** instead of running: `UpdateModule::AppendToGpuSimulation` adds the module to a `GpuSimulationDesc`, a fixed program the GPU runs for every particle each step. `Gravity` adds to the acceleration, `Drag` multiplies the damping, `VectorField` adds a field (up to 4), `RotationOverLife` sets the spin (one per emitter); `SizeOverLife`, `ColorOverLife` and `SizeOverVelocity` are applied when drawing, from the particle's age and velocity. A module that cannot run on the GPU is skipped with a warning in the console. The program runs in a fixed order (acceleration, fields, damping, spin, then the position), whatever the order of the stack.
+- **State textures** (`GpuParticleRenderer`), one texel per slot, rows of up to 256 slots, RGBA32F: positions (xyz, age) and velocities (xyz, rotation), two of each that take turns being read and written, plus attributes (lifetime, start size, seed) and start colours written at birth. A slot is alive while `age < lifetime`; new storage is cleared, so every slot starts free.
+- **One step** is two passes before the main pass. A pass of points writes the newborns into their slots (`gl_PointSize = 1`, four render targets at once) with age `-dt`; then a full-screen pass, scissored to the rows of used slots, reads the current state and writes the next one, so the newborns get their first step exactly as on the CPU. Each simulation step runs once, so a paused system is drawn as it is.
+- **Drawing** is one instanced quad per used slot: the vertex shader reads its particle from the textures (`texelFetch` by `gl_InstanceID`), moves free slots out of clip space and builds the same camera-facing quad as `SpriteRenderer` (the GLSL is shared, [SpriteCommon.h](engine/src/render/SpriteCommon.h)), with size and colour over life from 32-sample lookup tables in the emitter's uniform block, stretch, rotation and the flipbook frame.
+- **Limits:** particles are not sorted, so `AlphaBlend` GPU emitters may blend in the wrong order (additive ones look right); the GPU draws sprites only; per-particle random values on the GPU use the low 24 bits of the seed (exact as a float), so a GPU emitter does not repeat its CPU twin particle for particle. Rendering into float textures needs `EXT_color_buffer_float` (`DeviceCaps::floatRenderTargets`); without it GPU emitters are not drawn and a warning says why. `maxParticles` goes up to 1 000 000.
+
+### Vector fields
+
+- **`VectorField`** ([core/VectorField.h](engine/include/particles/core/VectorField.h)): a grid of `sizeX × sizeY × sizeZ` vectors (up to 128 per axis) over a box `boundsMin..boundsMax`, sampled at cell centres with trilinear filtering; along a tiled axis the grid wraps around.
+- **Sources:** `LoadFga` / `SaveFga` read and write the FGA text format of Unreal and the usual field tools (sizes, bounds, then the vectors, x fastest); `GenerateVectorField` builds one from a `VectorFieldGenerator` recipe: `CurlNoise` (the curl of periodic noise: it swirls without sources or sinks, and tiles) or `Vortex` (a tornado: air spirals in at the bottom, climbs a core that widens with height and spreads out at the top). Generated fields fill a -1..1 box and are scaled so the longest vector is 1.
+- **`VectorFieldModule`** (Update) places the field's box in the emitter: `offset`, `rotation` and `rotationRate` (degrees per second, so the field can turn), `scale`, and tiling per axis. Inside the box the field vector `f`, turned with the box and multiplied by `intensity`, changes the velocity as `lerp(velocity + f·dt, f, blend)` with `blend = 1 - (1 - tightness)^(30·dt)`: tightness 0 is a pure force, 1 makes particles move with the field, at any frame rate. Outside the box (on axes that do not tile) particles keep their velocity.
+- **On the GPU** a field is a 3D RGBA16F texture (`GpuAssetCache::GetVectorField`, shared and released like images and meshes), sampled with linear filtering and repeat addressing; on axes that do not tile the shader clamps to the outer cell centres, as the CPU does.
 
 ### Meshes
 
@@ -210,7 +234,8 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 - **`ICommandList`** records the work of a frame: render pass, pipeline, buffers, textures, viewport/scissor, `Draw`/`DrawIndexed` with instancing.
 - **Resources are addressed by handles** (`BufferHandle`, `TextureHandle`, `ShaderHandle`, `PipelineHandle`) with a generation, so access to a destroyed resource is detected.
 - **Buffers:** vertex / index / uniform, `Static` (data at creation) or `Dynamic` (updated every frame).
-- **Textures:** 2D RGBA8 with immutable contents, optionally with a mip chain. The sampler (filtering, addressing) is set in the pipeline per texture slot (`TextureBinding`), like a static sampler in D3D12.
+- **Textures:** 2D or 3D, RGBA8, RGBA16F or RGBA32F; sampled textures get immutable contents at creation (2D RGBA8 optionally with a mip chain), render targets are written by render passes. The sampler (filtering, addressing) is set in the pipeline per texture slot (`TextureBinding`), like a static sampler in D3D12.
+- **Render passes** draw into the swapchain with its depth buffer, or into up to four render target textures of one size without depth (`RenderPassDesc::colorTargets`; pixel shader output N goes to target N). Texture targets keep the RHI's top-left convention: row 0 of the viewport and scissor is the texture's first row. Float targets need `DeviceCaps::floatRenderTargets`.
 - **The pipeline (PSO)** is immutable: shaders, vertex layout (per vertex or per instance), topology, rasterizer, depth-stencil, blend (presets: alpha, premultiplied, additive, multiply), target formats.
 - **Alpha test** is not pipeline state but a `discard` in the shader.
 - **WebGL2 limits are built into the API:** no compute, no `baseVertex`/`firstInstance`, uniform blocks and samplers are bound by name (`UniformBufferBinding`, `TextureBinding`).
@@ -228,9 +253,9 @@ CMakePresets.json          web-debug / web-release presets
 cmake/                     platform and backend selection, common flags
 engine/include/particles   public API: core/, rhi/, scene/, simulation/
 engine/src/rhi             RHI implementations (webgl/)
-engine/src/render          renderer on top of the RHI: frame constants, grid, meshes, GPU asset cache, particles (a dispatcher and a renderer per type)
+engine/src/render          renderer on top of the RHI: frame constants, grid, meshes, GPU asset cache, particles (a dispatcher, a renderer per type, GPU particles)
 engine/src/scene           scene, objects, particle system, mesh and camera components
-engine/src/core            engine, log, XML, Base64, FBX loading
+engine/src/core            engine, log, XML, Base64, FBX loading, vector fields
 engine/third_party/ufbx    ufbx 0.24.0 (FBX reader), built as a separate C library
 engine/src/simulation      particle data, modules, system instances, the system XML format
 editor/src                 Qt application: particle system panel, parameter table, demo scene, camera, mouse input, image and model loading

@@ -452,6 +452,86 @@ std::shared_ptr<ParticleSystemAsset> CreateCrystalsAsset(const std::shared_ptr<c
     return asset;
 }
 
+// Tens of thousands of GPU particles that follow a curl-noise vector field: born all over a
+// ball, they stream along its swirls; the field tiles in every direction, so they find flow
+// wherever they drift, and it turns slowly, so the flow keeps changing.
+std::shared_ptr<ParticleSystemAsset> CreateCurlNoiseAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Curl Noise";
+
+    EmitterAsset& motes = asset->AddEmitter("Motes");
+    motes.simulationTarget = SimulationTarget::Gpu;
+    motes.maxParticles = 65536;
+    motes.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    motes.AddModule<SpawnRateModule>().rate = 10000.0f;
+    auto& sphere = motes.AddModule<SphereShapeModule>();
+    sphere.radius = 1.0f;
+    sphere.speed = { 0.0f, 0.2f };
+    motes.AddModule<InitLifetimeModule>().lifetime = { 4.0f, 6.0f };
+    motes.AddModule<InitSizeModule>().size = { 0.02f, 0.045f };
+    auto& color = motes.AddModule<InitColorModule>();
+    color.colorA = { 0.2f, 0.6f, 1.0f, 0.55f };
+    color.colorB = { 0.85f, 0.3f, 1.0f, 0.55f };
+    auto& flow = motes.AddModule<VectorFieldModule>();
+    flow.field = GenerateVectorField({ .pattern = VectorFieldPattern::CurlNoise, .resolution = 32, .frequency = 3,
+                                       .seed = 7 });
+    flow.scale = 2.0f;
+    flow.intensity = 1.2f;
+    flow.tightness = 0.9f;
+    flow.rotationRateDegrees = { 0.0f, 12.0f, 0.0f };
+    flow.tileX = flow.tileY = flow.tileZ = true;
+    motes.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.15f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 0.7f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+    return asset;
+}
+
+// A dust devil of GPU particles: a vortex field pulls them in from a disc on the ground, swirls
+// them up its core and throws them out at the top, where they fly on until they fade. Sprites
+// stretch along their velocity.
+std::shared_ptr<ParticleSystemAsset> CreateVortexAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Vortex";
+
+    EmitterAsset& dust = asset->AddEmitter("Dust");
+    dust.simulationTarget = SimulationTarget::Gpu;
+    dust.maxParticles = 32768;
+    auto& sprite = dust.SetRenderer<SpriteRendererDesc>();
+    sprite.blendMode = BlendMode::Additive;
+    sprite.alignment = SpriteAlignment::Velocity;
+    dust.AddModule<SpawnRateModule>().rate = 6000.0f;
+    auto& disc = dust.AddModule<ConeShapeModule>();
+    disc.angleDegrees = 10.0f;
+    disc.radius = 1.7f;
+    disc.speed = { 0.2f, 0.6f };
+    dust.AddModule<InitLifetimeModule>().lifetime = { 3.0f, 4.5f };
+    dust.AddModule<InitSizeModule>().size = { 0.02f, 0.05f };
+    auto& color = dust.AddModule<InitColorModule>();
+    color.colorA = { 1.0f, 0.5f, 0.15f, 0.5f };
+    color.colorB = { 1.0f, 0.85f, 0.45f, 0.5f };
+    auto& swirl = dust.AddModule<VectorFieldModule>();
+    swirl.field = GenerateVectorField({ .pattern = VectorFieldPattern::Vortex, .resolution = 32 });
+    swirl.offset = { 0.0f, 2.0f, 0.0f }; // the box spans 0..4 above the emitter
+    swirl.scale = 2.0f;
+    swirl.intensity = 3.5f;
+    swirl.tightness = 0.5f;
+    dust.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.1f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 0.75f, { 1.0f, 0.8f, 0.7f, 0.8f } },
+        { 1.0f, { 1.0f, 0.6f, 0.5f, 0.0f } },
+    };
+    auto& streak = dust.AddModule<SizeOverVelocityModule>();
+    streak.lengthPerSpeed = 0.03f;
+    streak.maxStretch = 5.0f;
+    return asset;
+}
+
 // Static meshes under `parent`: copies of `mesh` placed relative to it, so they move (and go)
 // with the particle system they belong to.
 struct MeshPlacement
@@ -518,8 +598,11 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     SceneObject& fire = place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
     place("Ribbons", { 1.25f, 1.5f, -4.0f }, CreateRibbonsAsset(), 9);
     place("Fireball", { 3.75f, 2.5f, -4.0f }, CreateFireballAsset(), 8);
-    // A third row behind the middle: mesh particles from a crystal cluster.
+    // A third row: mesh particles from a crystal cluster in the middle.
     SceneObject& crystals = place("Crystals", { 0.0f, 0.0f, -8.0f }, CreateCrystalsAsset(crystal), 10);
+    // On both sides of it, GPU particles moved by vector fields.
+    place("Curl Noise", { -4.5f, 2.0f, -8.0f }, CreateCurlNoiseAsset(), 11);
+    place("Vortex", { 4.5f, 0.0f, -8.0f }, CreateVortexAsset(), 12);
 
     // Static meshes: a ring of stones around the campfire and the crystal cluster.
     AddMeshes(scene, fire, "Stone", rock,

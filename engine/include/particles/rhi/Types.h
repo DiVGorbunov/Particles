@@ -59,8 +59,13 @@ struct DeviceCaps
     bool computeShaders = false;
     // Clip-space depth range: [0, 1] (D3D) when true, [-1, 1] (GL) when false.
     bool clipSpaceDepthZeroToOne = false;
+    // RGBA16Float and RGBA32Float textures can be render targets (WebGL2: EXT_color_buffer_float).
+    bool floatRenderTargets = false;
 
     uint32_t maxTextureSize = 0;
+    uint32_t maxTexture3DSize = 0;
+    // Color targets one render pass can write at once (pixel shader outputs 0..N-1).
+    uint32_t maxColorTargets = 1;
     uint32_t maxVertexAttributes = 0;
     uint32_t maxUniformBufferSize = 0;
     // Required alignment of the offset passed to ICommandList::SetUniformBuffer.
@@ -72,6 +77,7 @@ inline constexpr uint32_t kMaxVertexBuffers = 8;
 inline constexpr uint32_t kMaxVertexAttributes = 16;
 inline constexpr uint32_t kMaxUniformBuffers = 8;
 inline constexpr uint32_t kMaxTextures = 8;
+inline constexpr uint32_t kMaxColorTargets = 4;
 
 // ---------------------------------------------------------------------------------------------
 // Formats
@@ -86,6 +92,7 @@ enum class Format : uint8_t
     RG32Float,
     RGB32Float,
     RGBA32Float,
+    RGBA16Float,
     RGBA8Unorm,
 
     D24UnormS8Uint,
@@ -113,6 +120,12 @@ enum class IndexFormat : uint8_t
 {
     UInt16,
     UInt32,
+};
+
+enum class TextureDimension : uint8_t
+{
+    Texture2D,
+    Texture3D,
 };
 
 enum class ShaderStage : uint8_t
