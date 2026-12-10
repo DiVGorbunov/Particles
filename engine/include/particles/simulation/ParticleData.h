@@ -11,6 +11,9 @@ namespace particles {
 // loop over exactly the data they touch. Indices [0, count) are alive; every array is
 // sized to the capacity.
 //
+// Particles stay in spawn order, oldest first: new ones are appended and removal keeps the
+// order of the others. Renderers that connect particles (ribbons) rely on it.
+//
 // "start" attributes are set by Initialize modules; size and color are the current values,
 // which "over life" modules derive from them. `stretch` is the particle's length along its
 // velocity as a multiple of its size (1 = round sprite), set by SizeOverVelocityModule.
@@ -51,10 +54,14 @@ struct ParticleData
     // The new particles are [count before the call, count).
     uint32_t Add(uint32_t requested);
 
-    // Removes a particle by moving the last one into its place.
-    void Remove(uint32_t index);
+    // Removes the particles whose age has reached their lifetime; the others keep their order.
+    void RemoveExpired();
 
     void Clear() { count = 0; }
+
+private:
+    // Copies every attribute of particle `from` over particle `to`.
+    void Move(uint32_t from, uint32_t to);
 };
 
 } // namespace particles

@@ -52,7 +52,8 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Cone Shape"; }
-    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
 };
 
 // Starts particles inside (or on the surface of) a sphere and shoots them outwards.
@@ -65,7 +66,28 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Sphere Shape"; }
-    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
+};
+
+// Starts particles on a circle of `radius` in the emitter's XZ plane, at a point that goes round
+// at `speedDegrees` per second of emitter time (positive from +X towards +Z) and bobs `waves`
+// times per turn by up to `waveHeight`. Particles born during one step are spread along the arc
+// covered in that step. Sets positions only, so velocities from an earlier shape module stay.
+//
+// A moving source inside the effect itself: drawn as a ribbon, the particles form its trail.
+class OrbitLocationModule final : public InitializeModule
+{
+public:
+    float radius = 1.0f;
+    float speedDegrees = 180.0f;
+    uint32_t waves = 0;
+    float waveHeight = 0.0f;
+
+    void Reflect(ParameterVisitor& visitor) override;
+    std::string_view GetTypeName() const override { return "Orbit Location"; }
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
 };
 
 class InitLifetimeModule final : public InitializeModule
@@ -75,7 +97,8 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Lifetime"; }
-    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
 };
 
 class InitSizeModule final : public InitializeModule
@@ -85,7 +108,8 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Size"; }
-    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
 };
 
 // A random color between colorA and colorB.
@@ -97,7 +121,8 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Color"; }
-    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
 };
 
 // A random sprite angle between the two values, counter-clockwise on screen. Rotation turns
@@ -109,7 +134,8 @@ public:
 
     void Reflect(ParameterVisitor& visitor) override;
     std::string_view GetTypeName() const override { return "Initial Rotation"; }
-    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const override;
+    void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                    Random& random) const override;
 };
 
 // ---------------------------------------------------------------------------------------------

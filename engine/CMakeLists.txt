@@ -4,7 +4,7 @@
 #
 #   include/particles/core        Engine, logging, math, matrices, curves, random, XML (public)
 #   include/particles/scene       Scene, SceneObject, components, camera  (public)
-#   include/particles/simulation  particle data, modules, assets, instances (public)
+#   include/particles/simulation  particle data, modules, renderer types, assets, instances (public)
 #   include/particles/rhi         render hardware interface               (public)
 #   src/rhi/<backend>             RHI implementations: webgl, later dx12
 #   src/render                    frame renderer on top of the RHI
@@ -37,6 +37,7 @@ add_library(particles_engine STATIC
     include/particles/simulation/ParticleSystemAsset.h
     include/particles/simulation/ParticleSystemInstance.h
     include/particles/simulation/ParticleSystemXml.h
+    include/particles/simulation/Renderers.h
 
     src/core/Base64.cpp
     src/core/Engine.cpp
@@ -52,8 +53,15 @@ add_library(particles_engine STATIC
     src/render/GridRenderer.h
     src/render/ParticleRenderer.cpp
     src/render/ParticleRenderer.h
+    src/render/ParticleTextureCache.cpp
+    src/render/ParticleTextureCache.h
+    src/render/ParticleTypeRenderer.h
     src/render/Renderer.cpp
     src/render/Renderer.h
+    src/render/RibbonRenderer.cpp
+    src/render/RibbonRenderer.h
+    src/render/SpriteRenderer.cpp
+    src/render/SpriteRenderer.h
 
     src/scene/CameraComponent.cpp
     src/scene/ParticleSystemComponent.cpp
@@ -64,6 +72,7 @@ add_library(particles_engine STATIC
     src/simulation/ParticleSystemAsset.cpp
     src/simulation/ParticleSystemInstance.cpp
     src/simulation/ParticleSystemXml.cpp
+    src/simulation/Renderers.cpp
 )
 add_library(Particles::Engine ALIAS particles_engine)
 

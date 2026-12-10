@@ -17,7 +17,8 @@ enum class ModuleStage : uint8_t
     Update,
 };
 
-// Emitter time before and after the current simulation step, in seconds.
+// Emitter time before and after the current simulation step, in seconds. Particles spawned in
+// the step are born during [previousTime, time).
 struct SpawnContext
 {
     double previousTime = 0.0;
@@ -73,8 +74,9 @@ class InitializeModule : public EmitterModule
 public:
     ModuleStage GetStage() const final { return ModuleStage::Initialize; }
 
-    // Sets attributes of particles [first, first + count).
-    virtual void Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const = 0;
+    // Sets attributes of particles [first, first + count), born during the step in `context`.
+    virtual void Initialize(ParticleData& particles, uint32_t first, uint32_t count, const SpawnContext& context,
+                            Random& random) const = 0;
 };
 
 // Update stage: runs every step for all alive particles. Modules change velocity and the

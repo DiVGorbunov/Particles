@@ -75,6 +75,8 @@ private:
     void ShowAddModuleMenu();
     void AddModule(int typeIndex);
     void RemoveSelected();
+    // Gives the emitter a renderer of type GetRendererTypes()[typeIndex] (sprite, ribbon, ...).
+    void ChangeRendererType(EditableParticleSystem* system, particles::EmitterAsset* emitter, int typeIndex);
     void RestartSelected();
     void AddNewSystem();
     void RemoveSystem(EditableParticleSystem& system);

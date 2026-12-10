@@ -401,7 +401,7 @@ public:
                                .arg(QString::fromStdString(image->name))
                                .arg(image->width)
                                .arg(image->height)
-                         : QObject::tr("none (soft dot)");
+                         : QObject::tr("none (default)");
         };
         label->setText(describe(value));
         label->setToolTip(label->text());

@@ -492,9 +492,20 @@ void LoadEmitter(const XmlElement& element, EmitterAsset& emitter, const ImageDe
     {
         if (child.name == "Renderer")
         {
+            // Files written before there were other renderer types have sprites without a type.
+            const std::string* typeId = child.FindAttribute("type");
+            const RendererType* type =
+                FindRendererType(typeId ? std::string_view(*typeId) : SpriteRendererDesc::kTypeId);
+            if (!type)
+            {
+                warnings.push_back("line " + std::to_string(child.line) + ", " + context + ": unknown renderer type " +
+                                   Quote(*typeId) + ", drawing sprites");
+                continue;
+            }
+            emitter.renderer = type->create();
             XmlParameterReader reader(child, context + " renderer", decodeImage, warnings);
-            emitter.renderer.Reflect(reader);
-            reader.WarnUnused();
+            emitter.renderer->Reflect(reader);
+            reader.WarnUnused({ "type" });
         }
         else if (child.name == "Module")
         {
@@ -546,8 +557,9 @@ std::string SaveParticleSystemXml(const ParticleSystemAsset& asset)
         emitter->ReflectSettings(settings);
 
         XmlElement& rendererElement = emitterElement.AddChild("Renderer");
+        rendererElement.SetAttribute("type", std::string(emitter->renderer->GetTypeId()));
         XmlParameterWriter renderer(rendererElement);
-        emitter->renderer.Reflect(renderer);
+        emitter->renderer->Reflect(renderer);
 
         WriteModules(emitterElement, emitter->spawnModules);
         WriteModules(emitterElement, emitter->initializeModules);

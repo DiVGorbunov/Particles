@@ -9,10 +9,6 @@ namespace {
 
 // Options in enum value order.
 constexpr ChoiceOption kSimulationSpaceNames[] = { { "Local", "Local" }, { "World", "World" } };
-constexpr ChoiceOption kBlendModeNames[] = { { "Additive", "Additive" }, { "AlphaBlend", "Alpha blend" } };
-constexpr ChoiceOption kAlignmentNames[] = { { "Camera", "Camera" }, { "Velocity", "Velocity" } };
-constexpr ChoiceOption kTimingNames[] = { { "FramesPerSecond", "Frames per second" },
-                                          { "OverLifetime", "Over lifetime" } };
 
 template <typename Base>
 EmitterModule* Append(std::vector<std::unique_ptr<Base>>& stack, std::unique_ptr<EmitterModule> module)
@@ -30,20 +26,6 @@ bool Erase(std::vector<std::unique_ptr<Base>>& stack, const EmitterModule* modul
 
 } // namespace
 
-void SpriteRendererDesc::Reflect(ParameterVisitor& visitor)
-{
-    visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModeNames);
-    visitor.Enum({ "alignment", "Alignment" }, alignment, kAlignmentNames);
-    visitor.Texture({ "texture", "Texture" }, texture);
-    visitor.UInt({ "frameWidth", "Frame width (px, 0 = all)" }, animation.frameWidth, 0, 8192);
-    visitor.UInt({ "frameHeight", "Frame height (px, 0 = all)" }, animation.frameHeight, 0, 8192);
-    visitor.UInt({ "frameCount", "Frame count (0 = all)" }, animation.frameCount, 0, 4096);
-    visitor.Enum({ "playback", "Playback" }, animation.timing, kTimingNames);
-    visitor.Float({ "framesPerSecond", "Frames per second" }, animation.framesPerSecond, { 0.0f, 120.0f, 1.0f });
-    visitor.Bool({ "loop", "Loop" }, animation.loop);
-    visitor.Float({ "cycles", "Cycles over lifetime" }, animation.cycles, { 0.0f, 20.0f, 0.1f });
-}
-
 void EmitterAsset::ReflectSettings(ParameterVisitor& visitor)
 {
     visitor.Text({ "name", "Name" }, name);
@@ -51,6 +33,15 @@ void EmitterAsset::ReflectSettings(ParameterVisitor& visitor)
     visitor.Enum({ "simulationSpace", "Simulation space" }, simulationSpace, kSimulationSpaceNames);
     visitor.Vector({ "offset", "Offset" }, offset, { -20.0f, 20.0f, 0.05f });
     visitor.Vector({ "rotation", "Rotation (degrees)" }, rotationDegrees, { -360.0f, 360.0f, 1.0f });
+}
+
+RendererDesc& EmitterAsset::ChangeRendererType(const RendererType& type)
+{
+    std::unique_ptr<RendererDesc> changed = type.create();
+    changed->blendMode = renderer->blendMode;
+    changed->texture = renderer->texture;
+    renderer = std::move(changed);
+    return *renderer;
 }
 
 EmitterModule* EmitterAsset::AddModule(std::unique_ptr<EmitterModule> module)

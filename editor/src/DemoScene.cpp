@@ -8,6 +8,7 @@
 #include <particles/simulation/ParticleSystemAsset.h>
 
 #include <memory>
+#include <string>
 
 using namespace particles;
 
@@ -22,7 +23,7 @@ std::shared_ptr<ParticleSystemAsset> CreateSparksAsset()
     EmitterAsset& sparks = asset->AddEmitter("Sparks");
     sparks.maxParticles = 2000;
     sparks.simulationSpace = SimulationSpace::World;
-    sparks.renderer.blendMode = BlendMode::Additive;
+    sparks.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
 
     sparks.AddModule<SpawnRateModule>().rate = 450.0f;
 
@@ -53,8 +54,9 @@ std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
     EmitterAsset& streaks = asset->AddEmitter("Streaks");
     streaks.maxParticles = 1000;
     streaks.simulationSpace = SimulationSpace::World;
-    streaks.renderer.blendMode = BlendMode::Additive;
-    streaks.renderer.alignment = SpriteAlignment::Velocity; // the streaks follow their flight
+    auto& streakSprites = streaks.SetRenderer<SpriteRendererDesc>();
+    streakSprites.blendMode = BlendMode::Additive;
+    streakSprites.alignment = SpriteAlignment::Velocity; // the streaks follow their flight
 
     streaks.AddModule<SpawnRateModule>().rate = 120.0f;
 
@@ -90,7 +92,7 @@ std::shared_ptr<ParticleSystemAsset> CreateBurstAsset()
     EmitterAsset& pop = asset->AddEmitter("Pop");
     pop.maxParticles = 600;
     pop.simulationSpace = SimulationSpace::World;
-    pop.renderer.blendMode = BlendMode::AlphaBlend;
+    pop.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::AlphaBlend;
 
     auto& burst = pop.AddModule<SpawnBurstModule>();
     burst.time = 0.5f;
@@ -129,10 +131,11 @@ std::shared_ptr<ParticleSystemAsset> CreateFlipbookAsset()
     EmitterAsset& bursts = asset->AddEmitter("Teal Bursts");
     bursts.maxParticles = 16;
     bursts.simulationSpace = SimulationSpace::World;
-    bursts.renderer.blendMode = BlendMode::Additive; // the texture's black background adds nothing
-    bursts.renderer.texture = LoadImage(QStringLiteral(":/textures/teal_burst_8x8.jpg"));
+    auto& burstSprites = bursts.SetRenderer<SpriteRendererDesc>();
+    burstSprites.blendMode = BlendMode::Additive; // the texture's black background adds nothing
+    burstSprites.texture = LoadImage(QStringLiteral(":/textures/teal_burst_8x8.jpg"));
 
-    SpriteAnimation& animation = bursts.renderer.animation;
+    SpriteAnimation& animation = burstSprites.animation;
     animation.frameWidth = 128;
     animation.frameHeight = 128;
     animation.timing = SpriteAnimationTiming::FramesPerSecond;
@@ -160,10 +163,11 @@ std::shared_ptr<ParticleSystemAsset> CreateSmokeAsset()
     EmitterAsset& smoke = asset->AddEmitter("Smoke");
     smoke.maxParticles = 64;
     smoke.simulationSpace = SimulationSpace::World;
-    smoke.renderer.blendMode = BlendMode::AlphaBlend;
-    smoke.renderer.texture = LoadImage(QStringLiteral(":/textures/smoke_5x5.png"));
+    auto& smokeSprites = smoke.SetRenderer<SpriteRendererDesc>();
+    smokeSprites.blendMode = BlendMode::AlphaBlend;
+    smokeSprites.texture = LoadImage(QStringLiteral(":/textures/smoke_5x5.png"));
 
-    SpriteAnimation& animation = smoke.renderer.animation;
+    SpriteAnimation& animation = smokeSprites.animation;
     animation.frameWidth = 256;
     animation.frameHeight = 256;
     animation.timing = SpriteAnimationTiming::OverLifetime;
@@ -209,9 +213,10 @@ EmitterAsset& AddFlipbookEmitter(ParticleSystemAsset& asset, const char* name, c
     EmitterAsset& emitter = asset.AddEmitter(name);
     emitter.maxParticles = maxParticles;
     emitter.simulationSpace = SimulationSpace::World;
-    emitter.renderer.blendMode = blendMode;
-    emitter.renderer.texture = LoadImage(texture);
-    SpriteAnimation& animation = emitter.renderer.animation;
+    auto& sprites = emitter.SetRenderer<SpriteRendererDesc>();
+    sprites.blendMode = blendMode;
+    sprites.texture = LoadImage(texture);
+    SpriteAnimation& animation = sprites.animation;
     animation.frameWidth = frameSize;
     animation.frameHeight = frameSize;
     animation.timing = SpriteAnimationTiming::OverLifetime;
@@ -330,6 +335,72 @@ std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
     return asset;
 }
 
+// A glowing trail circling in the emitter's XZ plane: a ribbon through particles left behind by
+// a moving source (Orbit Location), thinning and fading towards its end, plus a short-lived
+// sprite at the source for a bright head. Both emitters orbit alike, so the head stays on the
+// ribbon's newest end.
+void AddTrail(ParticleSystemAsset& asset, const char* name, const Color& color, const OrbitLocationModule& orbit,
+              const Float3& tiltDegrees, float lifetime, float width)
+{
+    EmitterAsset& trail = asset.AddEmitter(std::string(name) + " Trail");
+    trail.maxParticles = 256;
+    trail.simulationSpace = SimulationSpace::World;
+    trail.rotationDegrees = tiltDegrees;
+    trail.SetRenderer<RibbonRendererDesc>().blendMode = BlendMode::Additive;
+    trail.AddModule<SpawnRateModule>().rate = 60.0f;
+    trail.AddModule<OrbitLocationModule>() = orbit;
+    trail.AddModule<InitLifetimeModule>().lifetime = lifetime;
+    trail.AddModule<InitSizeModule>().size = width;
+    auto& trailColor = trail.AddModule<InitColorModule>();
+    trailColor.colorA = color;
+    trailColor.colorB = color;
+    trail.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 1.0f }, { 1.0f, 0.15f } };
+    trail.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+
+    EmitterAsset& head = asset.AddEmitter(std::string(name) + " Head");
+    head.maxParticles = 32;
+    head.simulationSpace = SimulationSpace::World;
+    head.rotationDegrees = tiltDegrees;
+    head.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    head.AddModule<SpawnRateModule>().rate = 60.0f;
+    head.AddModule<OrbitLocationModule>() = orbit;
+    head.AddModule<InitLifetimeModule>().lifetime = 0.12f;
+    head.AddModule<InitSizeModule>().size = width * 2.5f;
+    auto& headColor = head.AddModule<InitColorModule>();
+    headColor.colorA = Lerp(color, { 1.0f, 1.0f, 1.0f, 1.0f }, 0.5f);
+    headColor.colorB = headColor.colorA;
+    head.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+}
+
+// Two comets with trails circling each other: ribbons drawn through the particles their
+// orbiting sources leave behind.
+std::shared_ptr<ParticleSystemAsset> CreateRibbonsAsset()
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Ribbons";
+
+    OrbitLocationModule cyan;
+    cyan.radius = 1.0f;
+    cyan.speedDegrees = 150.0f;
+    cyan.waves = 3;
+    cyan.waveHeight = 0.25f;
+    AddTrail(*asset, "Cyan", { 0.35f, 0.85f, 1.0f, 1.0f }, cyan, {}, 1.2f, 0.14f);
+
+    OrbitLocationModule orange;
+    orange.radius = 0.65f;
+    orange.speedDegrees = -220.0f;
+    orange.waves = 2;
+    orange.waveHeight = 0.3f;
+    AddTrail(*asset, "Orange", { 1.0f, 0.55f, 0.2f, 1.0f }, orange, { 30.0f, 0.0f, 0.0f }, 0.9f, 0.1f);
+    return asset;
+}
+
 } // namespace
 
 std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
@@ -358,9 +429,10 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     place("Burst", { 0.0f, 1.25f, 0.0f }, CreateBurstAsset(), 3);
     place("Flipbook", { 2.5f, 1.0f, 0.0f }, CreateFlipbookAsset(), 4);
     place("Smoke", { 5.0f, 0.0f, 0.0f }, CreateSmokeAsset(), 5);
-    // A second row behind, between and above the first, for the fire flipbooks.
+    // A second row behind, between and above the first: the fire flipbooks and the ribbons.
     place("Explosion", { -3.75f, 2.5f, -4.0f }, CreateExplosionAsset(), 6);
     place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
+    place("Ribbons", { 1.25f, 1.5f, -4.0f }, CreateRibbonsAsset(), 9);
     place("Fireball", { 3.75f, 2.5f, -4.0f }, CreateFireballAsset(), 8);
     return systems;
 }

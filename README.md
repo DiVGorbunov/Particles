@@ -12,12 +12,14 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 - mouse navigation in the viewport: right button orbits around a point, left button pans along the camera axes, the wheel zooms;
 - an emitter model built from modules in Spawn / Initialize / Update stages, particle data in SoA, a deterministic RNG;
 - an RHI with a **WebGL2** backend: buffers, textures, shaders, pipelines (PSO), render passes, command lists, handles;
+- renderer types (the "type data" of an emitter, as in Unreal's Cascade), chosen per emitter: **Sprite** and **Ribbon**;
 - textured sprites with frame-by-frame (flipbook) animation: frame size in pixels, speed in frames per second or "over lifetime"; sprite rotation and spin; alpha-blended particles are sorted back to front;
-- the demo: eight separate systems.
+- ribbons: an emitter's particles joined in spawn order into a smooth camera-facing strip, for trails;
+- the demo: nine separate systems.
   - Front row along X: a fountain of round sparks, velocity-stretched streaks (additive), periodic bursts (alpha blend), cyan explosions from an 8×8 flipbook texture, and a column of smoke from a 5×5 flipbook texture (alpha blend, the puffs are turned and spin slowly).
-  - Second row behind it (z = −4): Explosion, a blast every 2.5 s (8×6 flipbook, fire turning into dark smoke, alpha blend; one big puff with a few small ones around it); Fire, a campfire of flame tongues (8×8 flipbook, additive); Fireball, a bright flash every 2 s (5×4 flipbook, additive, with flying fragments).
+  - Second row behind it (z = −4): Explosion, a blast every 2.5 s (8×6 flipbook, fire turning into dark smoke, alpha blend; one big puff with a few small ones around it); Fire, a campfire of flame tongues (8×8 flipbook, additive); Ribbons, two comets with glowing trails circling each other (ribbons behind orbiting sources, with sprite heads); Fireball, a bright flash every 2 s (5×4 flipbook, additive, with flying fragments).
 
-  Particles are drawn with instancing.
+  Sprites are drawn with instancing.
 - demo textures:
   - the sheets `explosion_8x6.png`, `fireball_5x4.png` and `flame_8x8.png` are repacked onto an even grid of 192 px frames. Nearly transparent pixels take the colour of the nearby fire (an alpha-weighted blur): the source sheets have a white background there, which would show up as a light fringe;
   - the smoke texture `editor/assets/textures/smoke_5x5.png` (1280×1280, 256 px frames) is the source smoke sheet repacked onto an even grid: the source frame step is about 295 px and its colour was premultiplied by alpha. The colour is converted to straight alpha and made grey, and transparent pixels hold the average grey, so no dark fringe appears with filtering and in mips;
@@ -39,6 +41,8 @@ editor/  (Qt)                engine/  (no Qt, static library)
 │  rAF / QTimer     │        │   └─ render/Renderer   frame passes            │
 │ MainWindow (UI)   │        │        ├─ render/GridRenderer                  │
 └───────────────────┘        │        └─ render/ParticleRenderer              │
+                             │             ├─ render/SpriteRenderer           │
+                             │             └─ render/RibbonRenderer           │
                              │ rhi/  IDevice, ICommandList, handles           │
                              │   ├─ rhi/webgl  WebGLDevice    ← now           │
                              │   └─ rhi/dx12   DX12Device     ← next          │
@@ -87,7 +91,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   - curve and gradient: a list of keys (time, value) with "Add key" and "x" buttons;
   - texture: "Browse..." opens a file picker (the browser dialog on the web); the image is decoded by Qt and goes to the renderer at once.
 
-  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, and offset and rotation inside the system; for `Renderer` the blend mode, alignment, texture and flipbook.
+  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, and offset and rotation inside the system; for `Renderer` its type (Sprite or Ribbon) and that type's parameters: blend mode and texture, then alignment and flipbook for sprites, or texture mode, tile length and subdivisions for ribbons. Changing the type keeps the blend mode and texture.
 - **Buttons:**
   - `+ System` adds a new system "Particle System N" with one default emitter to the scene;
   - `+ Emitter` adds an emitter with a default set of modules (visible at once), `+ Module` opens a menu of all modules by stage;
@@ -106,7 +110,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 ```xml
 <ParticleSystem version="1" name="Sparks">
   <Emitter name="Sparks" maxParticles="2000" simulationSpace="World" offset="0 0 0" rotation="0 0 0">
-    <Renderer blendMode="Additive" alignment="Camera" frameWidth="0" ... loop="true" cycles="1"/>
+    <Renderer type="Sprite" blendMode="Additive" alignment="Camera" frameWidth="0" ... loop="true" cycles="1"/>
     <Module type="SpawnRate" enabled="true" rate="450"/>
     <Module type="ConeShape" enabled="true" angle="30" radius="0.02" speed="1.3 2"/>
     <Module type="SizeOverLife" enabled="true">
@@ -121,6 +125,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 
 - Attributes are parameters by their `id`; ranges, vectors and colours are space-separated numbers, always with a decimal point and in the shortest form that reads back into the same `float`. Curves and gradients are child `<Curve>` / `<Gradient>` elements with `<Key>` keys.
 - Modules are written by stage in stack order and on load go into the stack of their stage.
+- `<Renderer type>` is the renderer type's `id` (`Sprite`, `Ribbon`), and the other attributes are that type's parameters. A file without `type` is read as `Sprite`, as files were before ribbons; an unknown type is skipped with a warning, and the emitter draws sprites.
 - **The texture is embedded in the file** (Base64), so the file is self-contained: the original image file (`encoding="file"`, `Image::sourceFile`), or raw RGBA8 when there is none (`encoding="rgba8"`, with `width` and `height`). The engine does not decode images: `LoadParticleSystemXml` asks the host (`ImageDecoder`), and the editor decodes them with Qt.
 - **Loading is tolerant:** whatever is missing from the file keeps its default; a bad value, an unknown attribute, element or module type is skipped with a warning (`ParticleSystemLoadResult::warnings`, with the line number). Only invalid XML and a foreign root element are errors.
 - The XML parser and writer are our own, with no dependencies ([core/Xml.h](engine/include/particles/core/Xml.h)): elements, attributes, text, entities, CDATA; comments and `<?...?>` are skipped. Base64 is in [core/Base64.h](engine/include/particles/core/Base64.h).
@@ -134,12 +139,14 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   | Stage | What it does | Modules |
   |---|---|---|
   | Spawn | how many particles are born per frame | `SpawnRate`, `SpawnBurst` |
-  | Initialize | initial values of new particles | `ConeShape`, `SphereShape`, `InitLifetime`, `InitSize`, `InitColor`, `InitRotation` |
+  | Initialize | initial values of new particles | `ConeShape`, `SphereShape`, `OrbitLocation`, `InitLifetime`, `InitSize`, `InitColor`, `InitRotation` |
   | Update | changes to live particles | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife`, `RotationOverLife`, `SizeOverVelocity` |
-  | Render | how to draw | `SpriteRendererDesc`: blend mode, alignment (to the camera / along velocity), texture and its animation |
+  | Render | how to draw | a `RendererDesc` of the chosen type: `SpriteRendererDesc` (blend mode, alignment to the camera or along velocity, texture and its animation) or `RibbonRendererDesc` (blend mode, texture, texture mode, subdivisions) |
 
 - **Modules have no state:** only parameters, and they process a whole range of particles at once. The emitter integrates `position += velocity * dt` after all Update modules.
 - **Particle data in SoA** (`ParticleData`): a separate array per attribute, which suits SIMD and a future move to the GPU.
+- **Particles stay in spawn order**, oldest first: `ParticleData::RemoveExpired` compacts the arrays once per frame and keeps the order of the survivors. Ribbons are drawn through the particles in this order.
+- **Spawn time:** Initialize modules get a `SpawnContext`, the emitter time span `[previousTime, time)` in which the new particles are born. `OrbitLocation` (Orbit Location) uses it: the source goes round a circle in the emitter's XZ plane at `speed` degrees per second and bobs `waves` times per turn, and the particles of one step are spread along the arc it covered, so a ribbon through them stays smooth at any frame rate.
 - **Particle seed** (`ParticleData::seed`): at birth the emitter gives each particle a random number. Update modules that need their own per-particle value (a spin speed between min and max) get it through `ParticleRandom(seed, stream)`: it stays the same for the particle's whole life and is not stored anywhere. Each module has its own `stream` numbers, so the values of different modules do not coincide.
 - **Sprite and flipbook** (`SpriteRendererDesc`): `texture` is an `Image` (RGBA8 in memory; without a texture a soft round dot is drawn), multiplied by the particle colour. `animation` (`SpriteAnimation`) splits the texture into a grid of `frameWidth × frameHeight` pixel frames (left to right, top to bottom; `frameCount` limits the number of frames) and plays them by particle age:
   - `FramesPerSecond`: `framesPerSecond` frames per second; `loop` loops or stops on the last frame;
@@ -157,9 +164,18 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 - **Determinism:** our own PCG32 (`Random`), the seed is set per instance, and each emitter has its own stream. The same seed gives the same result on every platform.
 - **Emitter placement in the system:** `EmitterAsset::offset` and `rotationDegrees` (Euler angles) set its transform relative to the system's object (`GetLocalTransform()`). The shape emits around this point along the rotated axes, so the emitters of one effect can stand in different places and face different directions. No restart is needed: new particles are born at the new place right away.
 - **Simulation space:** `World` keeps particles in the world when the object moves; `Local` moves them with the object (in emitter space, that is, including its offset and rotation).
-- **Rendering:** `ParticleRenderer` gathers the particles of all emitters into one instance buffer and draws them in batches by blend mode. Quads are turned to face the camera in the vertex shader (in view space) and rotated by `rotation`; with velocity alignment their X axis follows the projection of the velocity onto the screen plane and is stretched by `stretch`, and a streak gets shorter when flying towards or away from the camera.
+- **Sprites** (`SpriteRenderer`) gathers the particles of all sprite emitters into one instance buffer and draws them in batches by blend mode and texture. Quads are turned to face the camera in the vertex shader (in view space) and rotated by `rotation`; with velocity alignment their X axis follows the projection of the velocity onto the screen plane and is stretched by `stretch`, and a streak gets shorter when flying towards or away from the camera.
 - **Draw order:** the result of alpha blending depends on order, so the particles of an `AlphaBlend` emitter are sorted back to front every frame (by view-space depth). Additive blending does not depend on order and is not sorted. Particle systems are drawn from the farthest to the nearest by the depth of their object, and the emitters inside a system in their order. Particles of different systems are not sorted against each other, so translucent systems that reach deep into one another may blend incorrectly.
 - **Frame:** `Renderer` writes `FrameConstants` (view and projection) to a uniform buffer once per frame; both the grid (`GridRenderer`) and the particles use it.
+
+### Renderer types (emitter type data)
+
+- **What an emitter is drawn as** is its `renderer`: a `RendererDesc` ([Renderers.h](engine/include/particles/simulation/Renderers.h)) of one of the registered types. `GetRendererTypes()` lists them, each with a stable `id` for files, a `name` for the editor and a factory; the editor's Type list and the XML loader both read this registry.
+- **A type has two halves.** On the asset side, a `RendererDesc` subclass holds its parameters and reports them through `Reflect`, so the parameter table and XML come for free. On the render side, a `ParticleTypeRenderer` ([engine/src/render](engine/src/render/ParticleTypeRenderer.h)) turns the emitters of that type into GPU work: `BeginFrame`, `Submit` per emitter, `Upload`, `DrawBatch`.
+- **`ParticleRenderer` dispatches:** it hands each emitter to the type renderer with the same `GetTypeId()` and keeps one draw list in submission order. An emitter joins the previous batch only when that batch belongs to the same type renderer (and the type renderer agrees: same blend mode, same texture), so emitters of different types still draw in their order and alpha blending between them stays correct. Textures are uploaded once and shared by all type renderers (`ParticleTextureCache`).
+- **Ribbon** (`RibbonRenderer`): the particles of one emitter, newest to oldest, become the points of a strip. Each point has the particle's position, colour and size (the width); `subdivisions` adds Catmull-Rom points between them for a smooth curve. The strip faces the camera: the vertex shader moves each edge vertex sideways along `cross(tangent, view direction)` in view space. U runs along the ribbon (`Stretch`: 0 to 1 over its whole length; `Tile`: one repeat per `tileLength` world units), V across it; the default texture is white with a soft edge across the strip. One ribbon per emitter; its segments are not sorted, so a translucent ribbon that crosses itself may blend incorrectly.
+- **Adding a type** (Mesh, for example): a `RendererDesc` subclass with `kTypeId`, `kTypeName` and `Reflect`; a line in the registry in [Renderers.cpp](engine/src/simulation/Renderers.cpp); a `ParticleTypeRenderer` created in `ParticleRenderer`'s constructor. The editor, XML and the rest of the engine need no changes.
+- **Only drawing is typed.** Unreal's Beam data (its own source/target simulation) and GPU sprites (simulation on the GPU) change how particles live, not only how they are drawn; they would need a simulation type beside the renderer type.
 
 ### RHI (`engine/include/particles/rhi`)
 
@@ -185,7 +201,7 @@ CMakePresets.json          web-debug / web-release presets
 cmake/                     platform and backend selection, common flags
 engine/include/particles   public API: core/, rhi/, scene/, simulation/
 engine/src/rhi             RHI implementations (webgl/)
-engine/src/render          renderer on top of the RHI: frame constants, grid, particles
+engine/src/render          renderer on top of the RHI: frame constants, grid, particles (a dispatcher and a renderer per type)
 engine/src/scene           scene, objects, particle system and camera components
 engine/src/core            engine, log, XML, Base64
 engine/src/simulation      particle data, modules, system instances, the system XML format

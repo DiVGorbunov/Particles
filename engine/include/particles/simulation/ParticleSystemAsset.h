@@ -1,9 +1,9 @@
 #pragma once
 
-#include "particles/core/Image.h"
 #include "particles/core/Transform.h"
 #include "particles/simulation/EmitterModule.h"
 #include "particles/simulation/Parameters.h"
+#include "particles/simulation/Renderers.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -20,61 +20,16 @@ enum class SimulationSpace : uint8_t
     World, // particles stay where they were born when the object moves
 };
 
-enum class BlendMode : uint8_t
-{
-    Additive,   // order-independent, for fire, sparks, glow
-    AlphaBlend, // for smoke and dust; drawn in emitter order, not sorted yet
-};
-
-enum class SpriteAnimationTiming : uint8_t
-{
-    FramesPerSecond, // `framesPerSecond` frames per second of particle age
-    OverLifetime,    // the whole sequence `cycles` times over each particle's lifetime
-};
-
-// Flipbook: the sprite texture is a grid of equally sized frames, read left to right,
-// top to bottom, and each particle plays them as it ages.
-struct SpriteAnimation
-{
-    // Frame size in texture pixels; 0 uses the whole texture width / height (a single frame).
-    uint32_t frameWidth = 0;
-    uint32_t frameHeight = 0;
-    // Number of frames to play; 0 = every frame of the grid. Lets a sheet end with empty cells.
-    uint32_t frameCount = 0;
-
-    SpriteAnimationTiming timing = SpriteAnimationTiming::FramesPerSecond;
-    float framesPerSecond = 30.0f; // FramesPerSecond: playback speed
-    bool loop = true;              // FramesPerSecond: wrap around, or hold the last frame
-    float cycles = 1.0f;           // OverLifetime: how many times the sequence plays
-};
-
-enum class SpriteAlignment : uint8_t
-{
-    Camera,   // upright on screen
-    Velocity, // the sprite's X axis follows the velocity; needed for SizeOverVelocity streaks
-};
-
-// Render stage of an emitter: how its particles are drawn.
-struct SpriteRendererDesc
-{
-    BlendMode blendMode = BlendMode::Additive;
-    SpriteAlignment alignment = SpriteAlignment::Camera;
-    // Sprite texture, multiplied by the particle color; nullptr draws a soft round dot.
-    std::shared_ptr<const Image> texture;
-    SpriteAnimation animation;
-
-    void Reflect(ParameterVisitor& visitor);
-};
-
-// Description of one emitter: settings plus ordered module stacks per stage.
-// Runtime state lives in EmitterInstance.
+// Description of one emitter: settings, ordered module stacks per stage and the renderer that
+// draws its particles. Runtime state lives in EmitterInstance.
 class EmitterAsset
 {
 public:
     std::string name = "Emitter";
     uint32_t maxParticles = 1000;
     SimulationSpace simulationSpace = SimulationSpace::World;
-    SpriteRendererDesc renderer;
+    // How the particles are drawn: sprites, ribbons, ... (the emitter's type data). Never null.
+    std::unique_ptr<RendererDesc> renderer = std::make_unique<SpriteRendererDesc>();
 
     // Placement of the emitter inside its particle system, so one system can combine
     // emitters in different spots and directions. Shapes emit around this point along its
@@ -93,6 +48,20 @@ public:
     // Emitter settings (name, capacity, simulation space, placement). Changing capacity or
     // space needs a restart of the instances playing the asset.
     void ReflectSettings(ParameterVisitor& visitor);
+
+    // Gives the emitter a new renderer of type T and returns it for setting parameters.
+    template <typename T>
+    T& SetRenderer()
+    {
+        auto created = std::make_unique<T>();
+        T& result = *created;
+        renderer = std::move(created);
+        return result;
+    }
+
+    // Switches the renderer to another type, keeping the settings all types share (blend mode,
+    // texture). Running instances draw with the new type at once.
+    RendererDesc& ChangeRendererType(const RendererType& type);
 
     // Appends a module to the stack of its stage; returns it, or nullptr for a null module.
     EmitterModule* AddModule(std::unique_ptr<EmitterModule> module);

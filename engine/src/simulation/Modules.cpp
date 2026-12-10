@@ -45,7 +45,8 @@ uint32_t SpawnBurstModule::GetSpawnCount(const SpawnContext& context) const
 // Initialize
 // ---------------------------------------------------------------------------------------------
 
-void ConeShapeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+void ConeShapeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                 const SpawnContext& /*context*/, Random& random) const
 {
     // Uniform over the cone's solid angle: cos(theta) uniform in [cos(angle), 1].
     const float cosAngle = std::cos(DegreesToRadians(std::clamp(angleDegrees, 0.0f, 180.0f)));
@@ -65,7 +66,8 @@ void ConeShapeModule::Initialize(ParticleData& particles, uint32_t first, uint32
     }
 }
 
-void SphereShapeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+void SphereShapeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                   const SpawnContext& /*context*/, Random& random) const
 {
     for (uint32_t i = first; i < first + count; ++i)
     {
@@ -77,7 +79,23 @@ void SphereShapeModule::Initialize(ParticleData& particles, uint32_t first, uint
     }
 }
 
-void InitLifetimeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+void OrbitLocationModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                     const SpawnContext& context, Random& /*random*/) const
+{
+    const double step = context.time - context.previousTime;
+    for (uint32_t k = 0; k < count; ++k)
+    {
+        // Evenly spread over the step, the last one at its end.
+        const double time = context.previousTime + step * (static_cast<double>(k + 1) / count);
+        const double angle = static_cast<double>(DegreesToRadians(speedDegrees)) * time;
+        const auto height = static_cast<float>(std::sin(static_cast<double>(waves) * angle)) * waveHeight;
+        particles.position[first + k] = { radius * static_cast<float>(std::cos(angle)), height,
+                                          radius * static_cast<float>(std::sin(angle)) };
+    }
+}
+
+void InitLifetimeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                    const SpawnContext& /*context*/, Random& random) const
 {
     constexpr float kMinLifetime = 0.001f;
     for (uint32_t i = first; i < first + count; ++i)
@@ -86,7 +104,8 @@ void InitLifetimeModule::Initialize(ParticleData& particles, uint32_t first, uin
     }
 }
 
-void InitSizeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+void InitSizeModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                const SpawnContext& /*context*/, Random& random) const
 {
     for (uint32_t i = first; i < first + count; ++i)
     {
@@ -94,7 +113,8 @@ void InitSizeModule::Initialize(ParticleData& particles, uint32_t first, uint32_
     }
 }
 
-void InitColorModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+void InitColorModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                 const SpawnContext& /*context*/, Random& random) const
 {
     for (uint32_t i = first; i < first + count; ++i)
     {
@@ -102,7 +122,8 @@ void InitColorModule::Initialize(ParticleData& particles, uint32_t first, uint32
     }
 }
 
-void InitRotationModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count, Random& random) const
+void InitRotationModule::Initialize(ParticleData& particles, uint32_t first, uint32_t count,
+                                    const SpawnContext& /*context*/, Random& random) const
 {
     for (uint32_t i = first; i < first + count; ++i)
     {
@@ -224,6 +245,14 @@ void SphereShapeModule::Reflect(ParameterVisitor& visitor)
     visitor.Range({ "speed", "Speed" }, speed, kSpeedHint);
 }
 
+void OrbitLocationModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float({ "radius", "Radius" }, radius, kRadiusHint);
+    visitor.Float({ "speed", "Speed (degrees/s)" }, speedDegrees, { -1080.0f, 1080.0f, 1.0f });
+    visitor.UInt({ "waves", "Waves per turn" }, waves, 0, 32);
+    visitor.Float({ "waveHeight", "Wave height" }, waveHeight, { 0.0f, 5.0f, 0.01f });
+}
+
 void InitLifetimeModule::Reflect(ParameterVisitor& visitor)
 {
     visitor.Range({ "lifetime", "Lifetime (seconds)" }, lifetime, { 0.01f, 20.0f, 0.05f });
@@ -306,6 +335,7 @@ std::span<const ModuleType> GetModuleTypes()
         Describe<SpawnBurstModule>("SpawnBurst"),
         Describe<ConeShapeModule>("ConeShape"),
         Describe<SphereShapeModule>("SphereShape"),
+        Describe<OrbitLocationModule>("OrbitLocation"),
         Describe<InitLifetimeModule>("InitLifetime"),
         Describe<InitSizeModule>("InitSize"),
         Describe<InitColorModule>("InitColor"),

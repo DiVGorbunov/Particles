@@ -1,0 +1,147 @@
+#pragma once
+
+#include "particles/core/Image.h"
+#include "particles/simulation/Parameters.h"
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string_view>
+
+namespace particles {
+
+// ---------------------------------------------------------------------------------------------
+// Renderer types: how an emitter's particles are drawn (an emitter's "type data" in Unreal's
+// Cascade). Each type is a RendererDesc subclass with its own parameters, listed in the
+// registry below; the render side has one drawer per type, found by the type id
+// (engine/src/render). Adding a type means a desc here, a registry entry and a drawer.
+//
+// Every type shares the same CPU simulation and its particle data. Particles are kept in spawn
+// order (see ParticleData), so a type that connects them, like ribbons, needs nothing more.
+// ---------------------------------------------------------------------------------------------
+
+enum class BlendMode : uint8_t
+{
+    Additive,   // order-independent, for fire, sparks, glow
+    AlphaBlend, // for smoke and dust; drawn back to front within an emitter
+};
+
+class RendererDesc
+{
+public:
+    virtual ~RendererDesc() = default;
+
+    // Stable id of the type, used in saved files and to find the type's drawer.
+    virtual std::string_view GetTypeId() const = 0;
+    // The type's name in the editor.
+    virtual std::string_view GetTypeName() const = 0;
+
+    // Reports every editable parameter, the shared ones included (see ParameterVisitor).
+    virtual void Reflect(ParameterVisitor& visitor) = 0;
+
+    // Settings every type has; they carry over when an emitter switches to another type.
+    BlendMode blendMode = BlendMode::Additive;
+    // Multiplied by the particle color; nullptr draws the type's default (a soft dot for
+    // sprites, a strip soft at its edges for ribbons).
+    std::shared_ptr<const Image> texture;
+
+protected:
+    // A desc is copied only as its own type: through the base it would slice.
+    RendererDesc() = default;
+    RendererDesc(const RendererDesc&) = default;
+    RendererDesc& operator=(const RendererDesc&) = default;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Sprite: one camera-facing quad per particle.
+// ---------------------------------------------------------------------------------------------
+
+enum class SpriteAnimationTiming : uint8_t
+{
+    FramesPerSecond, // `framesPerSecond` frames per second of particle age
+    OverLifetime,    // the whole sequence `cycles` times over each particle's lifetime
+};
+
+// Flipbook: the sprite texture is a grid of equally sized frames, read left to right,
+// top to bottom, and each particle plays them as it ages.
+struct SpriteAnimation
+{
+    // Frame size in texture pixels; 0 uses the whole texture width / height (a single frame).
+    uint32_t frameWidth = 0;
+    uint32_t frameHeight = 0;
+    // Number of frames to play; 0 = every frame of the grid. Lets a sheet end with empty cells.
+    uint32_t frameCount = 0;
+
+    SpriteAnimationTiming timing = SpriteAnimationTiming::FramesPerSecond;
+    float framesPerSecond = 30.0f; // FramesPerSecond: playback speed
+    bool loop = true;              // FramesPerSecond: wrap around, or hold the last frame
+    float cycles = 1.0f;           // OverLifetime: how many times the sequence plays
+};
+
+enum class SpriteAlignment : uint8_t
+{
+    Camera,   // upright on screen, turned by the particle's rotation
+    Velocity, // the sprite's X axis follows the velocity; needed for SizeOverVelocity streaks
+};
+
+class SpriteRendererDesc final : public RendererDesc
+{
+public:
+    static constexpr std::string_view kTypeId = "Sprite";
+    static constexpr std::string_view kTypeName = "Sprite";
+
+    SpriteAlignment alignment = SpriteAlignment::Camera;
+    SpriteAnimation animation;
+
+    std::string_view GetTypeId() const override { return kTypeId; }
+    std::string_view GetTypeName() const override { return kTypeName; }
+    void Reflect(ParameterVisitor& visitor) override;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Ribbon: the emitter's particles joined in spawn order into one strip that faces the camera,
+// like a trail behind a moving source. Where the strip passes a particle, the particle's size
+// is the strip's width and its color the strip's color.
+// ---------------------------------------------------------------------------------------------
+
+enum class RibbonTextureMode : uint8_t
+{
+    Stretch, // the texture's U spans the whole ribbon once, from the newest particle to the oldest
+    Tile,    // the texture repeats every `tileLength` world units, starting at the newest particle
+};
+
+class RibbonRendererDesc final : public RendererDesc
+{
+public:
+    static constexpr std::string_view kTypeId = "Ribbon";
+    static constexpr std::string_view kTypeName = "Ribbon";
+
+    // The texture's U runs along the ribbon, V across it.
+    RibbonTextureMode textureMode = RibbonTextureMode::Stretch;
+    float tileLength = 1.0f;
+    // Extra points between two particles, on a smooth curve through them (Catmull-Rom), so
+    // a ribbon of few particles still bends smoothly.
+    uint32_t subdivisions = 2;
+
+    std::string_view GetTypeId() const override { return kTypeId; }
+    std::string_view GetTypeName() const override { return kTypeName; }
+    void Reflect(ParameterVisitor& visitor) override;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Registry: every renderer type an emitter can use.
+// ---------------------------------------------------------------------------------------------
+
+struct RendererType
+{
+    std::string_view id;   // GetTypeId() of its descs: stable, used in saved files
+    std::string_view name; // GetTypeName() of its descs, shown in the editor
+    std::unique_ptr<RendererDesc> (*create)() = nullptr;
+};
+
+std::span<const RendererType> GetRendererTypes();
+
+// The type with this id; nullptr if there is none.
+const RendererType* FindRendererType(std::string_view id);
+
+} // namespace particles

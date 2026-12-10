@@ -41,24 +41,38 @@ uint32_t ParticleData::Add(uint32_t requested)
     return added;
 }
 
-void ParticleData::Remove(uint32_t index)
+void ParticleData::RemoveExpired()
 {
-    const uint32_t last = count - 1;
-    if (index != last)
+    // Compact in place: every survivor moves down over the expired particles before it.
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < count; ++i)
     {
-        position[index] = position[last];
-        velocity[index] = velocity[last];
-        age[index] = age[last];
-        lifetime[index] = lifetime[last];
-        startSize[index] = startSize[last];
-        size[index] = size[last];
-        startColor[index] = startColor[last];
-        color[index] = color[last];
-        stretch[index] = stretch[last];
-        rotation[index] = rotation[last];
-        seed[index] = seed[last];
+        if (age[i] >= lifetime[i])
+        {
+            continue;
+        }
+        if (kept != i)
+        {
+            Move(i, kept);
+        }
+        ++kept;
     }
-    --count;
+    count = kept;
+}
+
+void ParticleData::Move(uint32_t from, uint32_t to)
+{
+    position[to] = position[from];
+    velocity[to] = velocity[from];
+    age[to] = age[from];
+    lifetime[to] = lifetime[from];
+    startSize[to] = startSize[from];
+    size[to] = size[from];
+    startColor[to] = startColor[from];
+    color[to] = color[from];
+    stretch[to] = stretch[from];
+    rotation[to] = rotation[from];
+    seed[to] = seed[from];
 }
 
 } // namespace particles

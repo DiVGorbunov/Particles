@@ -24,6 +24,8 @@
 
 #include <algorithm>
 #include <iterator>
+#include <span>
+#include <vector>
 
 using namespace particles;
 
@@ -82,12 +84,38 @@ std::string MakeEmitterName(const ParticleSystemAsset& asset)
     }
 }
 
+// The renderer types as options of a choice parameter, in registry order.
+std::span<const ChoiceOption> GetRendererTypeOptions()
+{
+    static const std::vector<ChoiceOption> options = [] {
+        std::vector<ChoiceOption> result;
+        for (const RendererType& type : GetRendererTypes())
+        {
+            result.push_back({ type.id, type.name });
+        }
+        return result;
+    }();
+    return options;
+}
+
+int GetRendererTypeIndex(const RendererDesc& renderer)
+{
+    const std::span<const RendererType> types = GetRendererTypes();
+    const auto it = std::ranges::find(types, renderer.GetTypeId(), &RendererType::id);
+    return it != types.end() ? static_cast<int>(it - types.begin()) : 0;
+}
+
+QString RendererItemText(const RendererDesc& renderer)
+{
+    return QObject::tr("Renderer: %1").arg(ToQString(renderer.GetTypeName()));
+}
+
 // A new emitter that is visible right away: a soft white puff rising from a small sphere.
 void FillDefaultEmitter(EmitterAsset& emitter)
 {
     emitter.maxParticles = 500;
     emitter.simulationSpace = SimulationSpace::World;
-    emitter.renderer.blendMode = BlendMode::Additive;
+    emitter.renderer->blendMode = BlendMode::Additive;
 
     emitter.AddModule<SpawnRateModule>().rate = 40.0f;
     auto& sphere = emitter.AddModule<SphereShapeModule>();
@@ -238,7 +266,7 @@ void ParticleSystemEditor::RebuildTree(const Node* select)
                 remember(emitterItem, emitterNode);
 
                 const Node rendererNode{ NodeKind::Renderer, &system, emitter.get() };
-                remember(AddItem(emitterItem, tr("Renderer"), rendererNode), rendererNode);
+                remember(AddItem(emitterItem, RendererItemText(*emitter->renderer), rendererNode), rendererNode);
 
                 for (const ModuleStage stage : { ModuleStage::Spawn, ModuleStage::Initialize, ModuleStage::Update })
                 {
@@ -344,8 +372,19 @@ void ParticleSystemEditor::OnSelectionChanged()
     case NodeKind::Renderer:
     {
         EmitterAsset* emitter = node->emitter;
+        EditableParticleSystem* system = node->system;
         m_propertiesTitle->setText(tr("Renderer of '%1'").arg(ToQString(emitter->name)));
-        m_table->Show([emitter](ParameterVisitor& visitor) { emitter->renderer.Reflect(visitor); });
+        m_table->Show([this, system, emitter](ParameterVisitor& visitor) {
+            // The type replaces the renderer and with it every row of this table, which must
+            // not happen inside the combo box's own signal: change it from the event loop.
+            const auto getType = [emitter] { return GetRendererTypeIndex(*emitter->renderer); };
+            visitor.Choice({ "type", "Type" }, GetRendererTypeOptions(), getType, [this, system, emitter](int index) {
+                QMetaObject::invokeMethod(
+                    this, [this, system, emitter, index] { ChangeRendererType(system, emitter, index); },
+                    Qt::QueuedConnection);
+            });
+            emitter->renderer->Reflect(visitor);
+        });
         break;
     }
     case NodeKind::Stage:
@@ -475,6 +514,24 @@ void ParticleSystemEditor::AddModule(int typeIndex)
 
     Report(tr("Added %1 to '%2'").arg(ToQString(type.name), ToQString(emitter->name)));
     const Node select{ NodeKind::Module, system, emitter, type.stage, module };
+    RebuildTree(&select);
+}
+
+void ParticleSystemEditor::ChangeRendererType(EditableParticleSystem* system, EmitterAsset* emitter, int typeIndex)
+{
+    // Only while the renderer is still shown: the emitter exists and the user is looking at it.
+    const std::span<const RendererType> types = GetRendererTypes();
+    if (m_shown.kind != NodeKind::Renderer || m_shown.emitter != emitter || typeIndex < 0 ||
+        typeIndex >= static_cast<int>(types.size()) || GetRendererTypeIndex(*emitter->renderer) == typeIndex)
+    {
+        return;
+    }
+
+    // The property rows reference the renderer that is about to be replaced.
+    m_table->Clear();
+    const RendererDesc& renderer = emitter->ChangeRendererType(types[static_cast<size_t>(typeIndex)]);
+    Report(tr("'%1' is now drawn as %2").arg(ToQString(emitter->name), ToQString(renderer.GetTypeName())));
+    const Node select{ NodeKind::Renderer, system, emitter };
     RebuildTree(&select);
 }
 

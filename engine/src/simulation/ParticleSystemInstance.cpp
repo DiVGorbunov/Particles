@@ -24,7 +24,7 @@ std::string DescribeModules(const EmitterAsset& emitter)
     append(emitter.spawnModules);
     append(emitter.initializeModules);
     append(emitter.updateModules);
-    return text;
+    return text + "; drawn as " + std::string(emitter.renderer->GetTypeName());
 }
 
 } // namespace
@@ -52,17 +52,12 @@ void EmitterInstance::Update(float deltaTime, const Transform& systemToWorld)
     const EmitterAsset& asset = *m_asset;
     ParticleData& particles = m_particles;
 
-    // 1. Age; remove particles whose lifetime is over.
-    for (uint32_t i = 0; i < particles.count;)
+    // 1. Age; remove particles whose lifetime is over (the others stay in spawn order).
+    for (uint32_t i = 0; i < particles.count; ++i)
     {
         particles.age[i] += deltaTime;
-        if (particles.age[i] >= particles.lifetime[i])
-        {
-            particles.Remove(i);
-            continue;
-        }
-        ++i;
     }
+    particles.RemoveExpired();
 
     // 2. Spawn and initialize.
     const SpawnContext spawnContext = { m_time, m_time + deltaTime };
@@ -77,7 +72,7 @@ void EmitterInstance::Update(float deltaTime, const Transform& systemToWorld)
         }
     }
     // Shapes emit in emitter space, placed inside the system by the emitter's own transform.
-    SpawnParticles(spawnCount, systemToWorld * asset.GetLocalTransform());
+    SpawnParticles(spawnCount, spawnContext, systemToWorld * asset.GetLocalTransform());
 
     // 3. Update modules, in stack order.
     const UpdateContext updateContext = { deltaTime };
@@ -96,7 +91,7 @@ void EmitterInstance::Update(float deltaTime, const Transform& systemToWorld)
     }
 }
 
-void EmitterInstance::SpawnParticles(uint32_t requested, const Transform& emitterToWorld)
+void EmitterInstance::SpawnParticles(uint32_t requested, const SpawnContext& context, const Transform& emitterToWorld)
 {
     ParticleData& particles = m_particles;
     const uint32_t first = particles.count;
@@ -115,7 +110,7 @@ void EmitterInstance::SpawnParticles(uint32_t requested, const Transform& emitte
     {
         if (module->IsEnabled())
         {
-            module->Initialize(particles, first, added, m_random);
+            module->Initialize(particles, first, added, context, m_random);
         }
     }
 
