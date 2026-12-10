@@ -4,6 +4,8 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 
 **Live demo:** https://divgorbunov.github.io/Particles/ (a desktop browser with WebGL 2.0; about 10 MB to download).
 
+[![The demo scene: sprites, ribbons, mesh particles, and GPU particles in curl noise and vortex vector fields](docs/preview.gif)](https://divgorbunov.github.io/Particles/)
+
 ## Current state
 
 - `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and particle simulation on the CPU or the GPU;
