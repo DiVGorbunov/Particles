@@ -61,7 +61,7 @@ std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
     streakSprites.blendMode = BlendMode::Additive;
     streakSprites.alignment = SpriteAlignment::Velocity; // the streaks follow their flight
 
-    streaks.AddModule<SpawnRateModule>().rate = 120.0f;
+    streaks.AddModule<SpawnRateModule>().rate = 500.0f;
 
     auto& streakCone = streaks.AddModule<ConeShapeModule>();
     streakCone.angleDegrees = 35.0f;
@@ -69,7 +69,7 @@ std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
     streakCone.speed = { 2.5f, 4.0f };
 
     streaks.AddModule<InitLifetimeModule>().lifetime = { 0.6f, 1.1f };
-    streaks.AddModule<InitSizeModule>().size = { 0.012f, 0.02f };
+    streaks.AddModule<InitSizeModule>().size = { 0.037f, 0.04f };
 
     streaks.AddModule<GravityModule>().acceleration = { 0.0f, -4.0f, 0.0f };
     streaks.AddModule<DragModule>().drag = 0.8f;
@@ -81,7 +81,7 @@ std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
     };
     // Last: it reads the size and velocity the modules above produce.
     auto& stretch = streaks.AddModule<SizeOverVelocityModule>();
-    stretch.lengthPerSpeed = 0.06f;
+    stretch.lengthPerSpeed = 0.076f;
     stretch.maxStretch = 12.0f;
     return asset;
 }
@@ -99,16 +99,16 @@ std::shared_ptr<ParticleSystemAsset> CreateBurstAsset()
 
     auto& burst = pop.AddModule<SpawnBurstModule>();
     burst.time = 0.5f;
-    burst.count = 150;
+    burst.count = 300;
     burst.interval = 1.5f;
 
     auto& sphere = pop.AddModule<SphereShapeModule>();
-    sphere.radius = 0.02f;
+    sphere.radius = 0.55f;
     sphere.surfaceOnly = true;
     sphere.speed = { 0.4f, 0.9f };
 
     pop.AddModule<InitLifetimeModule>().lifetime = { 0.9f, 1.3f };
-    pop.AddModule<InitSizeModule>().size = { 0.03f, 0.05f };
+    pop.AddModule<InitSizeModule>().size = { 0.14f, 0.255f };
     auto& color = pop.AddModule<InitColorModule>();
     color.colorA = { 0.55f, 0.85f, 1.0f, 1.0f };
     color.colorB = { 0.9f, 0.6f, 1.0f, 1.0f };
@@ -464,7 +464,7 @@ std::shared_ptr<ParticleSystemAsset> CreateCurlNoiseAsset()
     motes.simulationTarget = SimulationTarget::Gpu;
     motes.maxParticles = 65536;
     motes.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
-    motes.AddModule<SpawnRateModule>().rate = 10000.0f;
+    motes.AddModule<SpawnRateModule>().rate = 50000.0f;
     auto& sphere = motes.AddModule<SphereShapeModule>();
     sphere.radius = 1.0f;
     sphere.speed = { 0.0f, 0.2f };
@@ -477,8 +477,8 @@ std::shared_ptr<ParticleSystemAsset> CreateCurlNoiseAsset()
     flow.field = GenerateVectorField({ .pattern = VectorFieldPattern::CurlNoise, .resolution = 32, .frequency = 3,
                                        .seed = 7 });
     flow.scale = 2.0f;
-    flow.intensity = 1.2f;
-    flow.tightness = 0.9f;
+    flow.intensity = 5.3f;
+    flow.tightness = 0.78f;
     flow.rotationRateDegrees = { 0.0f, 12.0f, 0.0f };
     flow.tileX = flow.tileY = flow.tileZ = true;
     motes.AddModule<ColorOverLifeModule>().gradient = {
@@ -510,7 +510,7 @@ std::shared_ptr<ParticleSystemAsset> CreateVortexAsset()
     disc.radius = 1.7f;
     disc.speed = { 0.2f, 0.6f };
     dust.AddModule<InitLifetimeModule>().lifetime = { 3.0f, 4.5f };
-    dust.AddModule<InitSizeModule>().size = { 0.02f, 0.05f };
+    dust.AddModule<InitSizeModule>().size = { 0.037f, 0.05f };
     auto& color = dust.AddModule<InitColorModule>();
     color.colorA = { 1.0f, 0.5f, 0.15f, 0.5f };
     color.colorB = { 1.0f, 0.85f, 0.45f, 0.5f };
@@ -527,8 +527,8 @@ std::shared_ptr<ParticleSystemAsset> CreateVortexAsset()
         { 1.0f, { 1.0f, 0.6f, 0.5f, 0.0f } },
     };
     auto& streak = dust.AddModule<SizeOverVelocityModule>();
-    streak.lengthPerSpeed = 0.03f;
-    streak.maxStretch = 5.0f;
+    streak.lengthPerSpeed = 0.075f;
+    streak.maxStretch = 12.0f;
     return asset;
 }
 
@@ -594,10 +594,10 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     place("Flipbook", { 2.5f, 1.0f, 0.0f }, CreateFlipbookAsset(), 4);
     place("Smoke", { 5.0f, 0.0f, 0.0f }, CreateSmokeAsset(), 5);
     // A second row behind, between and above the first: the fire flipbooks and the ribbons.
-    place("Explosion", { -3.75f, 2.5f, -4.0f }, CreateExplosionAsset(), 6);
+    place("Explosion", { -1.5f, 1.0f, 4.0f }, CreateExplosionAsset(), 6);
     SceneObject& fire = place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
     place("Ribbons", { 1.25f, 1.5f, -4.0f }, CreateRibbonsAsset(), 9);
-    place("Fireball", { 3.75f, 2.5f, -4.0f }, CreateFireballAsset(), 8);
+    place("Fireball", { 1.5f, 1.0f, 4.0f }, CreateFireballAsset(), 8);
     // A third row: mesh particles from a crystal cluster in the middle.
     SceneObject& crystals = place("Crystals", { 0.0f, 0.0f, -8.0f }, CreateCrystalsAsset(crystal), 10);
     // On both sides of it, GPU particles moved by vector fields.
