@@ -4,9 +4,7 @@
 #include "particles/simulation/ParticleSystemAsset.h"
 
 #include <cstdint>
-#include <functional>
 #include <memory>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,13 +28,11 @@ namespace particles {
 // Attributes and child elements are the parameters the asset reflects (ParameterVisitor),
 // named by their ids; ranges, vectors and colors are space-separated numbers. Modules are
 // written stage by stage in stack order and loaded back into their stage's stack. The
-// renderer's `type` is a RendererType id (Sprite, Ribbon); without it the renderer is a Sprite.
-// Textures are embedded: the original image file (encoding="file") when the image has one,
-// otherwise the raw RGBA8 pixels (encoding="rgba8" with width and height).
-
-// The engine has no image decoders: loading asks the host to decode embedded image files.
-// Returns nullptr when the data is not a readable image.
-using ImageDecoder = std::function<std::shared_ptr<Image>(std::string_view name, std::span<const uint8_t> data)>;
+// renderer's `type` is a RendererType id (Sprite, Ribbon, Mesh); without it the renderer is a
+// Sprite. Textures are embedded: the original image file (encoding="file") when the image has
+// one, otherwise the raw RGBA8 pixels (encoding="rgba8" with width and height). Meshes embed
+// their model file: <Mesh id="mesh" name="crystal.fbx" encoding="file">...Base64...</Mesh>,
+// read back with LoadFbxMesh; meshes made in memory have no file and are not saved.
 
 std::string SaveParticleSystemXml(const ParticleSystemAsset& asset);
 

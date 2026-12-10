@@ -4,11 +4,12 @@
 #include "particles/rhi/Device.h"
 #include "particles/simulation/ParticleSystemInstance.h"
 #include "render/FrameConstants.h"
-#include "render/ParticleTextureCache.h"
+#include "render/GpuAssetCache.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
 
 namespace particles {
 
@@ -42,7 +43,8 @@ void main()
 }
 )";
 
-constexpr const char* kPixelShaderSource = R"(#version 300 es
+// After the #version line (see MakePixelShaderSource).
+constexpr const char* kPixelShaderBody = R"(
 precision mediump float;
 
 uniform sampler2D uRibbon;
@@ -54,7 +56,15 @@ out vec4 outColor;
 
 void main()
 {
-    outColor = texture(uRibbon, vTexCoord) * vColor;
+    vec4 color = texture(uRibbon, vTexCoord) * vColor;
+#ifdef ALPHA_CUTOUT
+    if (color.a < 0.5)
+    {
+        discard;
+    }
+    color.a = 1.0;
+#endif
+    outColor = color;
 }
 )";
 
@@ -102,10 +112,10 @@ RibbonRenderer::~RibbonRenderer()
     Shutdown();
 }
 
-bool RibbonRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textures)
+bool RibbonRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
 {
     m_device = &device;
-    m_textures = &textures;
+    m_assets = &assets;
 
     const std::vector<uint8_t> defaultTexture = BuildDefaultTexture();
     m_defaultTexture = device.CreateTexture({
@@ -121,12 +131,20 @@ bool RibbonRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textures)
         .source = kVertexShaderSource,
         .debugName = "RibbonVS",
     });
+    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, false);
     m_pixelShader = device.CreateShader({
         .stage = rhi::ShaderStage::Pixel,
-        .source = kPixelShaderSource,
+        .source = pixelShader,
         .debugName = "RibbonPS",
     });
-    if (!m_defaultTexture || !m_vertexShader || !m_pixelShader || !EnsureVertexCapacity(kInitialVertexCapacity))
+    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, true);
+    m_cutoutPixelShader = device.CreateShader({
+        .stage = rhi::ShaderStage::Pixel,
+        .source = cutoutPixelShader,
+        .debugName = "RibbonCutoutPS",
+    });
+    if (!m_defaultTexture || !m_vertexShader || !m_pixelShader || !m_cutoutPixelShader ||
+        !EnsureVertexCapacity(kInitialVertexCapacity))
     {
         Shutdown();
         return false;
@@ -152,7 +170,6 @@ bool RibbonRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textures)
 
     rhi::PipelineDesc pipeline;
     pipeline.vertexShader = m_vertexShader;
-    pipeline.pixelShader = m_pixelShader;
     pipeline.vertexBuffers = vertexBuffers;
     pipeline.vertexAttributes = vertexAttributes;
     pipeline.uniformBuffers = uniformBuffers;
@@ -160,16 +177,18 @@ bool RibbonRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textures)
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
     // Both faces: which side of the strip faces the camera changes as it bends.
     pipeline.rasterizer.cullMode = rhi::CullMode::None;
-    // Like sprites: test against the scene depth, but never write it.
-    pipeline.depthStencil = { .depthTestEnable = true, .depthWriteEnable = false,
-                              .depthCompare = rhi::CompareOp::LessEqual };
     pipeline.colorFormat = device.GetSwapchainColorFormat();
     pipeline.depthFormat = device.GetSwapchainDepthFormat();
 
-    for (const BlendMode mode : { BlendMode::Additive, BlendMode::AlphaBlend })
+    // Like sprites: blended ribbons test against the scene depth but never write it; opaque
+    // ones are cut out by alpha and write it.
+    for (const BlendMode mode : kBlendModes)
     {
+        const std::string name = "Ribbons" + std::string(GetBlendModeName(mode));
+        pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
         pipeline.blend = ToBlendState(mode);
-        pipeline.debugName = mode == BlendMode::Additive ? "RibbonsAdditive" : "RibbonsAlphaBlend";
+        pipeline.depthStencil = ToDepthState(mode);
+        pipeline.debugName = name;
         rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)];
         handle = device.CreatePipeline(pipeline);
         if (!handle)
@@ -195,11 +214,13 @@ void RibbonRenderer::Shutdown()
     }
     m_device->Destroy(m_vertexShader);
     m_device->Destroy(m_pixelShader);
+    m_device->Destroy(m_cutoutPixelShader);
     m_device->Destroy(m_defaultTexture);
     m_device->Destroy(m_vertices);
 
     m_vertexShader = {};
     m_pixelShader = {};
+    m_cutoutPixelShader = {};
     m_defaultTexture = {};
     m_vertices = {};
     m_vertexCapacity = 0;
@@ -207,7 +228,7 @@ void RibbonRenderer::Shutdown()
     m_batches.clear();
     m_particleCount = 0;
     m_device = nullptr;
-    m_textures = nullptr;
+    m_assets = nullptr;
 }
 
 void RibbonRenderer::BeginFrame(const Matrix4x4& /*view*/)
@@ -281,7 +302,7 @@ uint32_t RibbonRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
     const auto vertexCount = static_cast<uint32_t>(m_vertexData.size()) - firstVertex;
     m_particleCount += particles.count;
 
-    rhi::TextureHandle texture = m_textures->Get(renderer->texture);
+    rhi::TextureHandle texture = m_assets->GetTexture(renderer->texture);
     if (!texture)
     {
         texture = m_defaultTexture;

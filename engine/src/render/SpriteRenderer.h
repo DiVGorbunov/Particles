@@ -27,7 +27,7 @@ public:
 
     std::string_view GetTypeId() const override { return SpriteRendererDesc::kTypeId; }
 
-    bool Init(rhi::IDevice& device, ParticleTextureCache& textures) override;
+    bool Init(rhi::IDevice& device, GpuAssetCache& assets) override;
     void Shutdown() override;
 
     void BeginFrame(const Matrix4x4& view) override;
@@ -70,14 +70,15 @@ private:
     void SortBackToFront(uint32_t firstInstance);
 
     rhi::IDevice* m_device = nullptr;
-    ParticleTextureCache* m_textures = nullptr;
+    GpuAssetCache* m_assets = nullptr;
 
     rhi::BufferHandle m_quadVertices;
     rhi::BufferHandle m_quadIndices;
     rhi::BufferHandle m_instances;
     rhi::TextureHandle m_defaultTexture;
     rhi::ShaderHandle m_vertexShader;
-    rhi::ShaderHandle m_pixelShader;
+    rhi::ShaderHandle m_pixelShader;       // blended draws
+    rhi::ShaderHandle m_cutoutPixelShader; // opaque draws
     std::array<rhi::PipelineHandle, kBlendModeCount> m_pipelines{}; // indexed by BlendMode
 
     Matrix4x4 m_view;

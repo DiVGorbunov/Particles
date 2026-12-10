@@ -8,23 +8,28 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 
 - `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and CPU particle simulation;
 - a scene of objects with components; a particle system is a `ParticleSystemComponent`, the camera is a `CameraComponent`;
-- 3D view: a perspective camera, billboard particles, a reference grid on the XZ plane;
+- 3D view: a perspective camera, billboard particles, static meshes, a reference grid on the XZ plane;
 - mouse navigation in the viewport: right button orbits around a point, left button pans along the camera axes, the wheel zooms;
 - an emitter model built from modules in Spawn / Initialize / Update stages, particle data in SoA, a deterministic RNG;
 - an RHI with a **WebGL2** backend: buffers, textures, shaders, pipelines (PSO), render passes, command lists, handles;
-- renderer types (the "type data" of an emitter, as in Unreal's Cascade), chosen per emitter: **Sprite** and **Ribbon**;
+- renderer types (the "type data" of an emitter, as in Unreal's Cascade), chosen per emitter: **Sprite**, **Ribbon** and **Mesh**;
 - textured sprites with frame-by-frame (flipbook) animation: frame size in pixels, speed in frames per second or "over lifetime"; sprite rotation and spin; alpha-blended particles are sorted back to front;
 - ribbons: an emitter's particles joined in spawn order into a smooth camera-facing strip, for trails;
-- the demo: nine separate systems.
+- meshes: FBX models (read with [ufbx](https://github.com/ufbx/ufbx)) with an embedded albedo texture, unlit (no lights or shadows yet). A scene object draws one with a `MeshComponent`; the Mesh renderer type draws a copy per particle, each tumbling about its own axis or pointing along its velocity. Both are drawn with instancing;
+- an `Opaque` blend mode for every renderer type: depth write, a cutout at alpha 0.5, drawn before everything translucent;
+- the demo: ten separate systems.
   - Front row along X: a fountain of round sparks, velocity-stretched streaks (additive), periodic bursts (alpha blend), cyan explosions from an 8×8 flipbook texture, and a column of smoke from a 5×5 flipbook texture (alpha blend, the puffs are turned and spin slowly).
   - Second row behind it (z = −4): Explosion, a blast every 2.5 s (8×6 flipbook, fire turning into dark smoke, alpha blend; one big puff with a few small ones around it); Fire, a campfire of flame tongues (8×8 flipbook, additive); Ribbons, two comets with glowing trails circling each other (ribbons behind orbiting sources, with sprite heads); Fireball, a bright flash every 2 s (5×4 flipbook, additive, with flying fragments).
+  - Third row (z = −8): Crystals, crystal shards thrown up from a crystal cluster that tumble as they fall (opaque mesh particles, the shard model with its own texture), with a soft additive glow.
+  - Static meshes: a ring of stones around the campfire and the crystal cluster. They are child objects of their particle systems, so they move and go with them.
 
   Sprites are drawn with instancing.
 - demo textures:
   - the sheets `explosion_8x6.png`, `fireball_5x4.png` and `flame_8x8.png` are repacked onto an even grid of 192 px frames. Nearly transparent pixels take the colour of the nearby fire (an alpha-weighted blur): the source sheets have a white background there, which would show up as a light fringe;
   - the smoke texture `editor/assets/textures/smoke_5x5.png` (1280×1280, 256 px frames) is the source smoke sheet repacked onto an even grid: the source frame step is about 295 px and its colour was premultiplied by alpha. The colour is converted to straight alpha and made grey, and transparent pixels hold the average grey, so no dark fringe appears with filtering and in mips;
+- demo models: `editor/assets/models/crystal.fbx` (a six-sided crystal, 24 triangles) and `rock.fbx` (a lumpy stone, 80 triangles), each with its painted albedo texture embedded. They are made by [tools/make-demo-models.py](tools/make-demo-models.py) in Blender (`blender -b --factory-startup -P tools/make-demo-models.py`);
 - an emitter can be offset and rotated inside its system, so an effect can be assembled from emitters in different places;
-- `particles_editor` on Qt Widgets (built with Qt for WebAssembly): a particle system panel on the left with a tree of emitters and modules, a parameter table for the selected node, adding and removing systems in the scene, emitters and modules, picking a texture from disk, importing and exporting a system as XML; edits show up in the viewport immediately;
+- `particles_editor` on Qt Widgets (built with Qt for WebAssembly): a particle system panel on the left with a tree of emitters and modules, a parameter table for the selected node, adding and removing systems in the scene, emitters and modules, picking a texture or an FBX model from disk, importing and exporting a system as XML; edits show up in the viewport immediately;
 - the **DX12** backend is not implemented yet: CMake says so explicitly when configuring for Windows.
 
 ## Architecture
@@ -37,12 +42,17 @@ editor/  (Qt)                engine/  (no Qt, static library)
 │ ViewportInput     │        │   │    └─ SceneObject (transform, hierarchy)   │
 │  └─ ViewportCamera│        │   │         ├─ ParticleSystemComponent         │
 │     Controller ───┼───────►│   │         │    └─ simulation/ (CPU)          │
-│ EngineHost ───────┼───────►│   │         └─ CameraComponent                 │
-│  rAF / QTimer     │        │   └─ render/Renderer   frame passes            │
-│ MainWindow (UI)   │        │        ├─ render/GridRenderer                  │
-└───────────────────┘        │        └─ render/ParticleRenderer              │
+│ EngineHost ───────┼───────►│   │         ├─ CameraComponent                 │
+│  rAF / QTimer     │        │   │         └─ MeshComponent                   │
+│ MainWindow (UI)   │        │   └─ render/Renderer   frame passes            │
+└───────────────────┘        │        ├─ render/GpuAssetCache  GPU copies     │
+                             │        ├─ render/MeshDrawer  scene meshes      │
+                             │        ├─ render/GridRenderer                  │
+                             │        └─ render/ParticleRenderer              │
                              │             ├─ render/SpriteRenderer           │
-                             │             └─ render/RibbonRenderer           │
+                             │             ├─ render/RibbonRenderer           │
+                             │             └─ render/MeshParticleRenderer     │
+                             │ core/Fbx  FBX file → Mesh (ufbx)               │
                              │ rhi/  IDevice, ICommandList, handles           │
                              │   ├─ rhi/webgl  WebGLDevice    ← now           │
                              │   └─ rhi/dx12   DX12Device     ← next          │
@@ -57,6 +67,7 @@ Layers: **Engine → Scene / Renderer → RHI → backend**. Code above the RHI 
 - **`SceneObject`**: a name, a local `Transform` (position, quaternion, uniform scale), a parent and children, a set of components.
 - **`Component`**: behaviour attached to an object. A particle system is a `ParticleSystemComponent` component rather than a subclass of `SceneObject`, so one object can carry particles and something else as well.
 - **Placement as a matrix:** `Transform::ToMatrix()`, `SceneObject::GetLocalMatrix()` / `GetWorldMatrix()` (`Matrix4x4` in `core/Matrix.h`).
+- **`MeshComponent`**: draws a `Mesh` at its object's world position, rotation and scale (see [Meshes](#meshes)).
 - **`CameraComponent`**: a camera at the position and rotation of its object. Projection settings (`CameraProjection`): vertical FOV 60°, near 0.05, far 500; the aspect ratio comes from the viewport. `GetViewMatrix()` is the inverse of the object's world matrix, `GetProjectionMatrix()` is a perspective projection. The scene is drawn from the first camera (`Scene::FindCamera()`).
 
 ### Coordinate conventions
@@ -89,9 +100,10 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   - enumeration: a drop-down list;
   - colour: a swatch button that opens R/G/B/A sliders on click;
   - curve and gradient: a list of keys (time, value) with "Add key" and "x" buttons;
-  - texture: "Browse..." opens a file picker (the browser dialog on the web); the image is decoded by Qt and goes to the renderer at once.
+  - texture: "Browse..." opens a file picker (the browser dialog on the web); the image is decoded by Qt and goes to the renderer at once;
+  - mesh: "Browse..." opens an `.fbx` file, read by the engine's FBX loader with its embedded texture; the row shows the file name and the triangle count, "x" goes back to the default cube.
 
-  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, and offset and rotation inside the system; for `Renderer` its type (Sprite or Ribbon) and that type's parameters: blend mode and texture, then alignment and flipbook for sprites, or texture mode, tile length and subdivisions for ribbons. Changing the type keeps the blend mode and texture.
+  For a system the table shows the object's name, position and rotation (Euler angles); for an emitter its name, `maxParticles`, simulation space, and offset and rotation inside the system; for `Renderer` its type (Sprite, Ribbon or Mesh) and that type's parameters: blend mode and texture, then alignment and flipbook for sprites, texture mode, tile length and subdivisions for ribbons, or the mesh, alignment and spin axis for meshes. Changing the type keeps the blend mode and texture.
 - **Buttons:**
   - `+ System` adds a new system "Particle System N" with one default emitter to the scene;
   - `+ Emitter` adds an emitter with a default set of modules (visible at once), `+ Module` opens a menu of all modules by stage;
@@ -125,8 +137,9 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 
 - Attributes are parameters by their `id`; ranges, vectors and colours are space-separated numbers, always with a decimal point and in the shortest form that reads back into the same `float`. Curves and gradients are child `<Curve>` / `<Gradient>` elements with `<Key>` keys.
 - Modules are written by stage in stack order and on load go into the stack of their stage.
-- `<Renderer type>` is the renderer type's `id` (`Sprite`, `Ribbon`), and the other attributes are that type's parameters. A file without `type` is read as `Sprite`, as files were before ribbons; an unknown type is skipped with a warning, and the emitter draws sprites.
+- `<Renderer type>` is the renderer type's `id` (`Sprite`, `Ribbon`, `Mesh`), and the other attributes are that type's parameters. A file without `type` is read as `Sprite`, as files were before ribbons; an unknown type is skipped with a warning, and the emitter draws sprites.
 - **The texture is embedded in the file** (Base64), so the file is self-contained: the original image file (`encoding="file"`, `Image::sourceFile`), or raw RGBA8 when there is none (`encoding="rgba8"`, with `width` and `height`). The engine does not decode images: `LoadParticleSystemXml` asks the host (`ImageDecoder`), and the editor decodes them with Qt.
+- **So is the model** of a Mesh renderer: `<Mesh id="mesh" name="crystal.fbx" encoding="file">` holds the FBX file in Base64 (`Mesh::sourceFile`), and the loader reads it back with `LoadFbxMesh`, decoding its texture with the same `ImageDecoder`. A mesh built in memory has no file and is not saved; the emitter then loads with the default cube.
 - **Loading is tolerant:** whatever is missing from the file keeps its default; a bad value, an unknown attribute, element or module type is skipped with a warning (`ParticleSystemLoadResult::warnings`, with the line number). Only invalid XML and a foreign root element are errors.
 - The XML parser and writer are our own, with no dependencies ([core/Xml.h](engine/include/particles/core/Xml.h)): elements, attributes, text, entities, CDATA; comments and `<?...?>` are skipped. Base64 is in [core/Base64.h](engine/include/particles/core/Base64.h).
 - Save → load → save gives a byte-identical file (checked on the demo systems, including Flipbook with its texture).
@@ -141,7 +154,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   | Spawn | how many particles are born per frame | `SpawnRate`, `SpawnBurst` |
   | Initialize | initial values of new particles | `ConeShape`, `SphereShape`, `OrbitLocation`, `InitLifetime`, `InitSize`, `InitColor`, `InitRotation` |
   | Update | changes to live particles | `Gravity`, `Drag`, `SizeOverLife`, `ColorOverLife`, `RotationOverLife`, `SizeOverVelocity` |
-  | Render | how to draw | a `RendererDesc` of the chosen type: `SpriteRendererDesc` (blend mode, alignment to the camera or along velocity, texture and its animation) or `RibbonRendererDesc` (blend mode, texture, texture mode, subdivisions) |
+  | Render | how to draw | a `RendererDesc` of the chosen type: `SpriteRendererDesc` (blend mode, alignment to the camera or along velocity, texture and its animation) `RibbonRendererDesc` (blend mode, texture, texture mode, subdivisions) or `MeshRendererDesc` (blend mode, mesh, texture, alignment, spin axis) |
 
 - **Modules have no state:** only parameters, and they process a whole range of particles at once. The emitter integrates `position += velocity * dt` after all Update modules.
 - **Particle data in SoA** (`ParticleData`): a separate array per attribute, which suits SIMD and a future move to the GPU.
@@ -158,24 +171,38 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   - `InitRotation` (Initial Rotation) sets the initial angle: random between min and max, in degrees (0…360 by default).
   - `RotationOverLife` (Rotation Over Life) spins the sprite: `rotation += speed * curve(age / lifetime) * dt`. The speed in degrees per second is chosen per particle between min and max once for its whole life; the `curve` changes it over the lifetime (for example, slows it down); with `randomDirection` about half of the particles spin the other way.
 
-  Rotation applies to sprites with `Camera` alignment; with `Velocity` the velocity sets the sprite's axis and the angle is not used.
+  Rotation applies to sprites with `Camera` alignment; with `Velocity` the velocity sets the sprite's axis and the angle is not used. A mesh particle turns by the same angle about its spin axis (see the Mesh type).
 - **`SizeOverVelocity`** stretches a particle along its direction of flight (sparks, rain): the width stays `size`, the length is `size + speed * lengthPerSpeed`, but no more than `size * maxStretch`. The result is stored in the `stretch` attribute (length / width) and applies with `Velocity` alignment. The module reads the current size and velocity, so it goes after `SizeOverLife`, `Gravity` and `Drag`.
 - **Parameters:** `FloatRange` (a random value between min and max), `FloatCurve` and `ColorGradient` (piecewise-linear curves over the lifetime).
 - **Determinism:** our own PCG32 (`Random`), the seed is set per instance, and each emitter has its own stream. The same seed gives the same result on every platform.
 - **Emitter placement in the system:** `EmitterAsset::offset` and `rotationDegrees` (Euler angles) set its transform relative to the system's object (`GetLocalTransform()`). The shape emits around this point along the rotated axes, so the emitters of one effect can stand in different places and face different directions. No restart is needed: new particles are born at the new place right away.
 - **Simulation space:** `World` keeps particles in the world when the object moves; `Local` moves them with the object (in emitter space, that is, including its offset and rotation).
 - **Sprites** (`SpriteRenderer`) gathers the particles of all sprite emitters into one instance buffer and draws them in batches by blend mode and texture. Quads are turned to face the camera in the vertex shader (in view space) and rotated by `rotation`; with velocity alignment their X axis follows the projection of the velocity onto the screen plane and is stretched by `stretch`, and a streak gets shorter when flying towards or away from the camera.
-- **Draw order:** the result of alpha blending depends on order, so the particles of an `AlphaBlend` emitter are sorted back to front every frame (by view-space depth). Additive blending does not depend on order and is not sorted. Particle systems are drawn from the farthest to the nearest by the depth of their object, and the emitters inside a system in their order. Particles of different systems are not sorted against each other, so translucent systems that reach deep into one another may blend incorrectly.
-- **Frame:** `Renderer` writes `FrameConstants` (view and projection) to a uniform buffer once per frame; both the grid (`GridRenderer`) and the particles use it.
+- **Draw order:** the result of alpha blending depends on order, so the particles of an `AlphaBlend` emitter are sorted back to front every frame (by view-space depth). Additive blending does not depend on order and is not sorted. `Opaque` emitters write depth and are drawn before all translucent ones, so their order does not matter either. Particle systems are drawn from the farthest to the nearest by the depth of their object, and the emitters inside a system in their order. Particles of different systems are not sorted against each other, so translucent systems that reach deep into one another may blend incorrectly.
+- **Frame:** `Renderer` writes `FrameConstants` (view and projection) to a uniform buffer once per frame; the grid (`GridRenderer`), meshes and particles all use it. The passes: scene meshes, opaque particles, the grid (its translucent lines blend over what is already drawn), translucent particles.
 
 ### Renderer types (emitter type data)
 
 - **What an emitter is drawn as** is its `renderer`: a `RendererDesc` ([Renderers.h](engine/include/particles/simulation/Renderers.h)) of one of the registered types. `GetRendererTypes()` lists them, each with a stable `id` for files, a `name` for the editor and a factory; the editor's Type list and the XML loader both read this registry.
 - **A type has two halves.** On the asset side, a `RendererDesc` subclass holds its parameters and reports them through `Reflect`, so the parameter table and XML come for free. On the render side, a `ParticleTypeRenderer` ([engine/src/render](engine/src/render/ParticleTypeRenderer.h)) turns the emitters of that type into GPU work: `BeginFrame`, `Submit` per emitter, `Upload`, `DrawBatch`.
-- **`ParticleRenderer` dispatches:** it hands each emitter to the type renderer with the same `GetTypeId()` and keeps one draw list in submission order. An emitter joins the previous batch only when that batch belongs to the same type renderer (and the type renderer agrees: same blend mode, same texture), so emitters of different types still draw in their order and alpha blending between them stays correct. Textures are uploaded once and shared by all type renderers (`ParticleTextureCache`).
+- **`ParticleRenderer` dispatches:** it hands each emitter to the type renderer with the same `GetTypeId()` and keeps two draw lists in submission order, one for `Opaque` emitters and one for the translucent ones. An emitter joins the previous batch of its list only when that batch belongs to the same type renderer (and the type renderer agrees: same blend mode, same texture), so emitters of different types still draw in their order and alpha blending between them stays correct. Textures and meshes are uploaded once and shared by all type renderers and the scene meshes (`GpuAssetCache`, owned by `Renderer`).
+- **Blend modes** (`BlendMode`) are the same for every type: `Additive`, `AlphaBlend` and `Opaque`. `Opaque` writes depth and blends nothing; pixels with alpha below 0.5 are discarded, so a texture can still cut out a shape (a hard-edged disc from the default sprite dot).
 - **Ribbon** (`RibbonRenderer`): the particles of one emitter, newest to oldest, become the points of a strip. Each point has the particle's position, colour and size (the width); `subdivisions` adds Catmull-Rom points between them for a smooth curve. The strip faces the camera: the vertex shader moves each edge vertex sideways along `cross(tangent, view direction)` in view space. U runs along the ribbon (`Stretch`: 0 to 1 over its whole length; `Tile`: one repeat per `tileLength` world units), V across it; the default texture is white with a soft edge across the strip. One ribbon per emitter; its segments are not sorted, so a translucent ribbon that crosses itself may blend incorrectly.
-- **Adding a type** (Mesh, for example): a `RendererDesc` subclass with `kTypeId`, `kTypeName` and `Reflect`; a line in the registry in [Renderers.cpp](engine/src/simulation/Renderers.cpp); a `ParticleTypeRenderer` created in `ParticleRenderer`'s constructor. The editor, XML and the rest of the engine need no changes.
+- **Mesh** (`MeshParticleRenderer`): each particle is a copy of `mesh` (a unit cube when there is none), scaled by `size`, tinted by the particle colour, with the mesh's own texture unless `texture` is set. Opaque by default. Orientation (`MeshAlignment`):
+  - `SpaceAxes`: the mesh keeps the axes of the simulation space and turns by the particle's `rotation` about its `spinAxis`: the mesh's X, Y or Z, or a random axis per particle (from its seed, so it stays the same for its whole life);
+  - `Velocity`: the mesh's +Y points along the velocity, and `rotation` turns it about that direction.
+
+  Alpha-blended mesh particles are sorted back to front; the triangles inside one mesh are not.
+- **Adding a type**: a `RendererDesc` subclass with `kTypeId`, `kTypeName` and `Reflect`; a line in the registry in [Renderers.cpp](engine/src/simulation/Renderers.cpp); a `ParticleTypeRenderer` created in `ParticleRenderer`'s constructor. The editor, XML and the rest of the engine need no changes.
 - **Only drawing is typed.** Unreal's Beam data (its own source/target simulation) and GPU sprites (simulation on the GPU) change how particles live, not only how they are drawn; they would need a simulation type beside the renderer type.
+
+### Meshes
+
+- **`Mesh`** ([core/Mesh.h](engine/include/particles/core/Mesh.h)): vertices with a position and UV, 32-bit indices of a triangle list with counter-clockwise front faces, the `albedo` image and `sourceFile`, the bytes of the file it was read from. Engine textures have row 0 at the top, so V = 0 is the top of the image.
+- **FBX loading** ([core/Fbx.h](engine/include/particles/core/Fbx.h)): `LoadFbxMesh(file, name, decodeImage)` reads the file with ufbx, converted to +Y up and metres. All the mesh nodes of the file become one mesh in the file's space; polygons are triangulated, mirrored nodes keep their faces outward, the V coordinate is flipped to the engine's convention and equal vertices are merged. The albedo is the base colour (or diffuse) texture of the first material; it has to be embedded in the file, and the host decodes it (`ImageDecoder`, as for XML). Normals, other materials, skinning and animation are not read; problems that still leave a mesh (a texture that is not embedded or cannot be decoded) come back as warnings.
+- **`MeshComponent`** ([scene/MeshComponent.h](engine/include/particles/scene/MeshComponent.h)): a mesh and an optional texture that replaces its albedo; without either the mesh is white. `Renderer` draws every component that has a mesh at its object's world transform.
+- **Drawing** (`MeshDrawer`, used by both the scene meshes and the Mesh particle type): unlit, colour = texture × instance colour, no lighting or shadows. Each instance is a position, a uniform scale, a rotation quaternion and an RGBA8 colour; instances with the same mesh, texture and blend mode are drawn in one instanced draw call. Back faces are culled.
+- **GPU copies** (`GpuAssetCache`): a mesh's vertex and index buffers and a texture are created on first use and shared by every renderer. Once a frame, the copies of meshes and images that no asset references any more are released.
 
 ### RHI (`engine/include/particles/rhi`)
 
@@ -201,14 +228,15 @@ CMakePresets.json          web-debug / web-release presets
 cmake/                     platform and backend selection, common flags
 engine/include/particles   public API: core/, rhi/, scene/, simulation/
 engine/src/rhi             RHI implementations (webgl/)
-engine/src/render          renderer on top of the RHI: frame constants, grid, particles (a dispatcher and a renderer per type)
-engine/src/scene           scene, objects, particle system and camera components
-engine/src/core            engine, log, XML, Base64
+engine/src/render          renderer on top of the RHI: frame constants, grid, meshes, GPU asset cache, particles (a dispatcher and a renderer per type)
+engine/src/scene           scene, objects, particle system, mesh and camera components
+engine/src/core            engine, log, XML, Base64, FBX loading
+engine/third_party/ufbx    ufbx 0.24.0 (FBX reader), built as a separate C library
 engine/src/simulation      particle data, modules, system instances, the system XML format
-editor/src                 Qt application: particle system panel, parameter table, demo scene, camera, mouse input, image loading
-editor/assets              demo resources (textures), embedded in the application as Qt resources
+editor/src                 Qt application: particle system panel, parameter table, demo scene, camera, mouse input, image and model loading
+editor/assets              demo resources (textures, models), embedded in the application as Qt resources
 editor/web/index.html      the web build page
-tools/                     bootstrap, build, local server, GitHub Pages publishing
+tools/                     bootstrap, build, local server, GitHub Pages publishing, demo model generation (Blender)
 ```
 
 ## Dependencies
@@ -221,6 +249,8 @@ Everything is installed locally into `.deps/` (not in git, no admin rights neede
 | Qt for WebAssembly | 6.10.3 `wasm_singlethread` | UI on the web |
 | Qt desktop | 6.10.3 `msvc2022_64` | Qt host tools (moc, rcc), later the desktop editor |
 | Emscripten | 4.0.7 | WebAssembly compiler (the version Qt 6.10 is built with) |
+
+In the repository: [ufbx](https://github.com/ufbx/ufbx) 0.24.0 in `engine/third_party/ufbx` (FBX loading; MIT or public domain, see its `LICENSE`). Only to remake the demo models: Blender (made with 5.2).
 
 Required in advance: Windows, Python 3.9+, git. For the future DX12 build: Visual Studio 2022 and the Windows SDK.
 

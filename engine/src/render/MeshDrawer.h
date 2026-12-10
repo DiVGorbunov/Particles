@@ -1,0 +1,101 @@
+#pragma once
+
+#include "particles/core/Math.h"
+#include "particles/rhi/Handle.h"
+#include "particles/simulation/Renderers.h"
+#include "render/BlendModes.h"
+#include "render/GpuAssetCache.h"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace particles {
+
+namespace rhi {
+class ICommandList;
+class IDevice;
+} // namespace rhi
+
+// One placed copy of a mesh.
+struct MeshInstance
+{
+    Float3 position;            // world space
+    float scale = 1.0f;         // uniform
+    Quat rotation;              // mesh space -> world space
+    uint32_t color = ~0u;       // RGBA8 (PackRGBA8), multiplies the texture
+};
+static_assert(sizeof(MeshInstance) == 36, "MeshInstance is a vertex buffer element");
+
+// Draws meshes instanced and unlit: each pixel is the texture times the instance color. Shared
+// by the scene's static meshes and the mesh particles.
+//
+// Per frame: BeginFrame; Add the instances; then, inside the render pass, Upload once and draw
+// the batches (DrawBatch, or DrawAll for every batch in order). A batch is one draw call of one
+// mesh with one texture and blend mode, and sets all the state it draws with.
+class MeshDrawer
+{
+public:
+    static constexpr uint32_t kNoBatch = ~0u;
+
+    MeshDrawer() = default;
+    ~MeshDrawer();
+
+    MeshDrawer(const MeshDrawer&) = delete;
+    MeshDrawer& operator=(const MeshDrawer&) = delete;
+
+    // `assets` holds the GPU copies of meshes and images and outlives the drawer.
+    bool Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_view debugName);
+    void Shutdown();
+
+    void BeginFrame();
+    // Adds copies of `mesh` (nullptr: a unit cube) textured with `texture` (nullptr: the mesh's
+    // own albedo, or white). With `canExtendLastBatch` they may join the last batch, if it draws
+    // the same mesh with the same texture and blend mode. Returns the batch that draws them, or
+    // kNoBatch if there is nothing to draw.
+    uint32_t Add(const std::shared_ptr<const Mesh>& mesh, const std::shared_ptr<const Image>& texture,
+                 BlendMode blendMode, std::span<const MeshInstance> instances, bool canExtendLastBatch);
+
+    // Uploads the frame's instances; once per frame, before any draw.
+    void Upload();
+    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch);
+    // Upload, then every batch in the order they were added.
+    void DrawAll(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
+
+    uint32_t GetBatchCount() const { return static_cast<uint32_t>(m_batches.size()); }
+    uint32_t GetInstanceCount() const { return static_cast<uint32_t>(m_instanceData.size()); }
+
+private:
+    struct Batch
+    {
+        BlendMode blendMode = BlendMode::Opaque;
+        GpuMesh mesh;
+        rhi::TextureHandle texture;
+        uint32_t firstInstance = 0;
+        uint32_t instanceCount = 0;
+    };
+
+    bool EnsureInstanceCapacity(uint32_t count);
+
+    rhi::IDevice* m_device = nullptr;
+    GpuAssetCache* m_assets = nullptr;
+    std::string m_debugName;
+
+    std::shared_ptr<const Mesh> m_defaultMesh; // the cube, uploaded through the cache like any mesh
+    rhi::TextureHandle m_whiteTexture;
+    rhi::BufferHandle m_instances;
+    rhi::ShaderHandle m_vertexShader;
+    rhi::ShaderHandle m_pixelShader;       // blended draws
+    rhi::ShaderHandle m_cutoutPixelShader; // opaque draws
+    std::array<rhi::PipelineHandle, kBlendModeCount> m_pipelines{}; // indexed by BlendMode
+
+    uint32_t m_instanceCapacity = 0;
+    std::vector<MeshInstance> m_instanceData;
+    std::vector<Batch> m_batches;
+};
+
+} // namespace particles

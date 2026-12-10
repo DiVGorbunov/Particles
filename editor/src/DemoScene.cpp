@@ -1,12 +1,15 @@
 #include "DemoScene.h"
 
 #include "ImageLoader.h"
+#include "MeshLoader.h"
 
+#include <particles/scene/MeshComponent.h>
 #include <particles/scene/ParticleSystemComponent.h>
 #include <particles/scene/Scene.h>
 #include <particles/simulation/Modules.h>
 #include <particles/simulation/ParticleSystemAsset.h>
 
+#include <initializer_list>
 #include <memory>
 #include <string>
 
@@ -401,6 +404,81 @@ std::shared_ptr<ParticleSystemAsset> CreateRibbonsAsset()
     return asset;
 }
 
+// Crystal shards thrown up from a crystal cluster, tumbling as they fall: opaque mesh particles,
+// each turning about an axis of its own, drawn with the model's own texture. A soft additive
+// glow around the cluster blends over them.
+std::shared_ptr<ParticleSystemAsset> CreateCrystalsAsset(const std::shared_ptr<const Mesh>& crystal)
+{
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    asset->name = "Crystals";
+
+    EmitterAsset& shards = asset->AddEmitter("Shards");
+    shards.maxParticles = 128;
+    shards.simulationSpace = SimulationSpace::World;
+    shards.offset = { 0.0f, 0.6f, 0.0f }; // the top of the cluster
+    shards.SetRenderer<MeshRendererDesc>().mesh = crystal; // opaque by default
+    shards.AddModule<SpawnRateModule>().rate = 14.0f;
+    auto& cone = shards.AddModule<ConeShapeModule>();
+    cone.angleDegrees = 22.0f;
+    cone.radius = 0.1f;
+    cone.speed = { 3.2f, 4.4f };
+    shards.AddModule<InitLifetimeModule>().lifetime = { 1.6f, 2.0f };
+    shards.AddModule<InitSizeModule>().size = { 0.18f, 0.32f };
+    auto& tint = shards.AddModule<InitColorModule>();
+    tint.colorA = { 0.8f, 1.0f, 1.0f, 1.0f };
+    tint.colorB = { 1.0f, 0.85f, 1.0f, 1.0f };
+    shards.AddModule<InitRotationModule>(); // a random start angle about the particle's own axis
+    shards.AddModule<GravityModule>();
+    auto& spin = shards.AddModule<RotationOverLifeModule>();
+    spin.speedDegrees = { 180.0f, 540.0f };
+    spin.randomDirection = true;
+    shards.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 1.0f }, { 0.8f, 1.0f }, { 1.0f, 0.0f } };
+
+    EmitterAsset& glow = asset->AddEmitter("Glow");
+    glow.maxParticles = 32;
+    glow.offset = { 0.0f, 0.45f, 0.0f };
+    glow.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    glow.AddModule<SpawnRateModule>().rate = 6.0f;
+    glow.AddModule<InitLifetimeModule>().lifetime = { 1.0f, 1.4f };
+    glow.AddModule<InitSizeModule>().size = { 1.3f, 1.7f };
+    auto& glowColor = glow.AddModule<InitColorModule>();
+    glowColor.colorA = { 0.3f, 0.8f, 1.0f, 0.3f };
+    glowColor.colorB = { 0.6f, 0.5f, 1.0f, 0.3f };
+    glow.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.4f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+    return asset;
+}
+
+// Static meshes under `parent`: copies of `mesh` placed relative to it, so they move (and go)
+// with the particle system they belong to.
+struct MeshPlacement
+{
+    Float3 position;
+    Float3 rotationDegrees;
+    float scale = 1.0f;
+};
+
+void AddMeshes(Scene& scene, SceneObject& parent, const char* name, const std::shared_ptr<const Mesh>& mesh,
+               std::initializer_list<MeshPlacement> placements)
+{
+    if (!mesh)
+    {
+        return; // the model could not be loaded (logged)
+    }
+    int index = 1;
+    for (const MeshPlacement& placement : placements)
+    {
+        SceneObject& object = scene.CreateObject(std::string(name) + " " + std::to_string(index++), &parent);
+        object.SetLocalTransform({ .position = placement.position,
+                                   .rotation = Quat::FromEulerDegrees(placement.rotationDegrees),
+                                   .scale = placement.scale });
+        object.AddComponent<MeshComponent>(mesh);
+    }
+}
+
 } // namespace
 
 std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
@@ -419,11 +497,17 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     // One effect per system, in a row along X on the reference grid, so each can be looked at
     // and edited on its own.
     const auto place = [&](const char* name, const Float3& position, std::shared_ptr<ParticleSystemAsset> asset,
-                           uint64_t seed) {
+                           uint64_t seed) -> SceneObject& {
         SceneObject& object = scene.CreateObject(name);
         object.SetLocalTransform({ .position = position });
         add(object, std::move(asset), seed);
+        return object;
     };
+
+    // FBX models with their textures embedded (made by tools/make-demo-models.py).
+    const std::shared_ptr<const Mesh> crystal = LoadMesh(QStringLiteral(":/models/crystal.fbx"));
+    const std::shared_ptr<const Mesh> rock = LoadMesh(QStringLiteral(":/models/rock.fbx"));
+
     place("Sparks", { -5.0f, 0.0f, 0.0f }, CreateSparksAsset(), 1);
     place("Streaks", { -2.5f, 0.0f, 0.0f }, CreateStreaksAsset(), 2);
     place("Burst", { 0.0f, 1.25f, 0.0f }, CreateBurstAsset(), 3);
@@ -431,8 +515,30 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     place("Smoke", { 5.0f, 0.0f, 0.0f }, CreateSmokeAsset(), 5);
     // A second row behind, between and above the first: the fire flipbooks and the ribbons.
     place("Explosion", { -3.75f, 2.5f, -4.0f }, CreateExplosionAsset(), 6);
-    place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
+    SceneObject& fire = place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
     place("Ribbons", { 1.25f, 1.5f, -4.0f }, CreateRibbonsAsset(), 9);
     place("Fireball", { 3.75f, 2.5f, -4.0f }, CreateFireballAsset(), 8);
+    // A third row behind the middle: mesh particles from a crystal cluster.
+    SceneObject& crystals = place("Crystals", { 0.0f, 0.0f, -8.0f }, CreateCrystalsAsset(crystal), 10);
+
+    // Static meshes: a ring of stones around the campfire and the crystal cluster.
+    AddMeshes(scene, fire, "Stone", rock,
+              {
+                  { { 0.62f, 0.08f, 0.0f }, { 0.0f, 10.0f, 0.0f }, 0.36f },
+                  { { 0.38f, 0.07f, 0.5f }, { 0.0f, 75.0f, 5.0f }, 0.32f },
+                  { { -0.15f, 0.08f, 0.62f }, { 0.0f, 140.0f, 0.0f }, 0.38f },
+                  { { -0.58f, 0.07f, 0.25f }, { 4.0f, 200.0f, 0.0f }, 0.33f },
+                  { { -0.55f, 0.08f, -0.32f }, { 0.0f, 260.0f, 0.0f }, 0.37f },
+                  { { -0.05f, 0.07f, -0.62f }, { 0.0f, 300.0f, -5.0f }, 0.32f },
+                  { { 0.45f, 0.08f, -0.45f }, { 0.0f, 340.0f, 0.0f }, 0.35f },
+              });
+    AddMeshes(scene, crystals, "Crystal", crystal,
+              {
+                  { { 0.0f, 0.45f, 0.0f }, { 0.0f, 15.0f, 0.0f }, 1.0f },
+                  { { 0.22f, 0.3f, 0.05f }, { 0.0f, 0.0f, -28.0f }, 0.7f },
+                  { { -0.2f, 0.28f, 0.12f }, { 20.0f, 0.0f, 25.0f }, 0.65f },
+                  { { 0.05f, 0.25f, -0.22f }, { -30.0f, 40.0f, 0.0f }, 0.6f },
+                  { { -0.12f, 0.2f, -0.15f }, { -20.0f, 0.0f, 30.0f }, 0.5f },
+              });
     return systems;
 }

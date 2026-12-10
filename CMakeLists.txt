@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(Particles
     VERSION 0.1.0
     DESCRIPTION "Particle system editor"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 set(CMAKE_CXX_STANDARD 20)

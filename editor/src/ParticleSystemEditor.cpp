@@ -611,13 +611,9 @@ void ParticleSystemEditor::ImportSystem()
             }
 
             // Embedded image files are decoded with Qt, like textures picked in the table.
-            const ImageDecoder decodeImage = [](std::string_view name, std::span<const uint8_t> data) {
-                const QByteArray bytes(reinterpret_cast<const char*>(data.data()), static_cast<qsizetype>(data.size()));
-                return LoadImageFromData(bytes, QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
-            };
             ParticleSystemLoadResult result =
                 LoadParticleSystemXml(std::string_view(content.constData(), static_cast<size_t>(content.size())),
-                                      decodeImage);
+                                      GetImageDecoder());
             if (!result.asset)
             {
                 Report(tr("Cannot import '%1': %2").arg(fileName, QString::fromStdString(result.error)));

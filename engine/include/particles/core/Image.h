@@ -1,7 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace particles {
@@ -25,5 +29,10 @@ struct Image
         return width > 0 && height > 0 && pixels.size() == static_cast<size_t>(width) * height * 4;
     }
 };
+
+// Decodes an image file (PNG, JPEG, ...) for the engine, which has no image decoders of its own:
+// loaders that find images embedded in files (particle system XML, FBX models) ask the host.
+// Returns nullptr when the data is not a readable image.
+using ImageDecoder = std::function<std::shared_ptr<Image>(std::string_view name, std::span<const uint8_t> data)>;
 
 } // namespace particles

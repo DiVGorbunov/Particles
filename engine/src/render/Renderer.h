@@ -2,7 +2,9 @@
 
 #include "particles/core/Math.h"
 #include "particles/rhi/Handle.h"
+#include "render/GpuAssetCache.h"
 #include "render/GridRenderer.h"
+#include "render/MeshDrawer.h"
 #include "render/ParticleRenderer.h"
 
 #include <cstdint>
@@ -23,8 +25,9 @@ struct RenderStats
 };
 
 // Backend-agnostic frame renderer on top of the RHI: collects what the scene wants drawn
-// and decides which passes run. Today: one pass into the swapchain with the reference grid
-// and the particles, seen from the scene's camera.
+// and decides which passes run. Today: one pass into the swapchain, seen from the scene's
+// camera: the opaque scene first (static meshes, opaque particles, the reference grid), then
+// the translucent particles. Unlit: meshes show their texture as it is.
 class Renderer
 {
 public:
@@ -44,7 +47,9 @@ private:
 
     rhi::IDevice& m_device;
     rhi::BufferHandle m_frameConstants;
+    GpuAssetCache m_assets; // shared by the renderers below, so it outlives them
     GridRenderer m_gridRenderer;
+    MeshDrawer m_sceneMeshes; // MeshComponents
     ParticleRenderer m_particleRenderer;
 };
 

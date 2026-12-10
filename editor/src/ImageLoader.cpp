@@ -8,6 +8,8 @@
 #include <QtDebug>
 
 #include <cstring>
+#include <span>
+#include <string_view>
 
 namespace {
 
@@ -59,4 +61,12 @@ std::shared_ptr<particles::Image> LoadImageFromData(const QByteArray& data, cons
     // Kept so the image can be saved with the asset as the original file.
     image->sourceFile.assign(data.begin(), data.end());
     return image;
+}
+
+particles::ImageDecoder GetImageDecoder()
+{
+    return [](std::string_view name, std::span<const uint8_t> data) {
+        const QByteArray bytes(reinterpret_cast<const char*>(data.data()), static_cast<qsizetype>(data.size()));
+        return LoadImageFromData(bytes, QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
+    };
 }

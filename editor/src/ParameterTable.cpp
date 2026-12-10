@@ -1,6 +1,7 @@
 #include "ParameterTable.h"
 
 #include "ImageLoader.h"
+#include "MeshLoader.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -31,6 +32,7 @@ using Changed = std::function<void()>;
 
 constexpr int kSliderSteps = 1000;
 constexpr const char* kImageFilter = "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)";
+constexpr const char* kModelFilter = "FBX models (*.fbx)";
 
 QString ToQString(std::string_view text)
 {
@@ -445,6 +447,75 @@ public:
                                                 .arg(image->width)
                                                 .arg(image->height));
                 assign(std::move(image));
+            });
+        });
+        QObject::connect(clear, &QPushButton::clicked, row, [assign] { assign(nullptr); });
+
+        layout->addWidget(label, 1);
+        layout->addWidget(browse);
+        layout->addWidget(clear);
+        AddRow(name, row);
+    }
+
+    void MeshValue(const ParameterName& name, std::shared_ptr<const Mesh>& value) override
+    {
+        QHBoxLayout* layout = nullptr;
+        QWidget* row = MakeRow(&m_table, layout);
+
+        auto* label = new QLabel(row);
+        const auto describe = [](const std::shared_ptr<const Mesh>& mesh) {
+            return mesh ? QObject::tr("%1 (%n triangle(s))", nullptr, static_cast<int>(mesh->GetTriangleCount()))
+                              .arg(QString::fromStdString(mesh->name))
+                        : QObject::tr("none (cube)");
+        };
+        label->setText(describe(value));
+        label->setToolTip(label->text());
+
+        auto* browse = new QPushButton(QObject::tr("Browse..."), row);
+        auto* clear = new QPushButton(QStringLiteral("x"), row);
+        clear->setToolTip(QObject::tr("Use no mesh"));
+        clear->setFixedWidth(24);
+
+        ParameterTable* table = &m_table;
+        const auto assign = [label, &value, describe, changed = Notify()](std::shared_ptr<const Mesh> mesh) {
+            value = std::move(mesh);
+            label->setText(describe(value));
+            label->setToolTip(label->text());
+            changed();
+        };
+
+        // The browser (web) or the system (desktop) file picker; the contents arrive later.
+        QObject::connect(browse, &QPushButton::clicked, row, [table, guard = QPointer<QWidget>(row), assign] {
+            QFileDialog::getOpenFileContent(QString::fromLatin1(kModelFilter),
+                                            [table, guard, assign](const QString& fileName, const QByteArray& content) {
+                if (fileName.isEmpty())
+                {
+                    return; // cancelled
+                }
+                if (guard.isNull())
+                {
+                    // The selection changed while the picker was open; the row is gone.
+                    emit table->MessageReported(
+                        QObject::tr("Model '%1' ignored: its component is no longer shown").arg(fileName));
+                    return;
+                }
+                MeshLoadResult result = LoadMeshFromData(content, fileName);
+                if (!result.mesh)
+                {
+                    emit table->MessageReported(QObject::tr("Cannot read '%1' as an FBX model: %2")
+                                                    .arg(fileName, QString::fromStdString(result.error)));
+                    return;
+                }
+                QString message = QObject::tr("Loaded model '%1' (%n triangle(s)", nullptr,
+                                              static_cast<int>(result.mesh->GetTriangleCount()))
+                                      .arg(fileName);
+                message += result.mesh->albedo ? QObject::tr(", with its texture)") : QObject::tr(", no texture)");
+                if (!result.warnings.empty())
+                {
+                    message += QStringLiteral(": ") + QString::fromStdString(result.warnings.front());
+                }
+                emit table->MessageReported(message);
+                assign(std::move(result.mesh));
             });
         });
         QObject::connect(clear, &QPushButton::clicked, row, [assign] { assign(nullptr); });

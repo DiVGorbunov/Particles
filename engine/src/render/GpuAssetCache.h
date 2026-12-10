@@ -1,0 +1,75 @@
+#pragma once
+
+#include "particles/rhi/Handle.h"
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+namespace particles {
+
+struct Image;
+struct Mesh;
+
+namespace rhi {
+class IDevice;
+}
+
+// A mesh's GPU buffers: MeshVertex vertices and 32-bit triangle list indices.
+struct GpuMesh
+{
+    rhi::BufferHandle vertices;
+    rhi::BufferHandle indices;
+    uint32_t indexCount = 0; // 0 for no mesh
+
+    explicit operator bool() const { return indexCount > 0; }
+};
+
+// GPU copies of the images and meshes that assets and scene components draw with, shared by
+// every renderer of a frame. Each is uploaded on first use and released once nothing but the
+// cache references it any more.
+class GpuAssetCache
+{
+public:
+    GpuAssetCache() = default;
+    ~GpuAssetCache();
+
+    GpuAssetCache(const GpuAssetCache&) = delete;
+    GpuAssetCache& operator=(const GpuAssetCache&) = delete;
+
+    void Init(rhi::IDevice& device);
+    void Shutdown();
+
+    // The texture of `image`; a null handle if `image` is null or could not be uploaded (the
+    // caller then draws with its default texture).
+    rhi::TextureHandle GetTexture(const std::shared_ptr<const Image>& image);
+
+    // The buffers of `mesh`; empty if `mesh` is null or could not be uploaded (the caller then
+    // draws its default mesh).
+    GpuMesh GetMesh(const std::shared_ptr<const Mesh>& mesh);
+
+    // Once per frame, before anything asks for textures or meshes: frees those whose image or
+    // mesh only the cache still references.
+    void ReleaseUnused();
+
+private:
+    struct CachedTexture
+    {
+        std::shared_ptr<const Image> image;
+        rhi::TextureHandle handle; // null if the image could not be uploaded
+    };
+
+    struct CachedMesh
+    {
+        std::shared_ptr<const Mesh> mesh;
+        GpuMesh buffers; // null handles if the mesh could not be uploaded
+    };
+
+    void Destroy(GpuMesh& buffers);
+
+    rhi::IDevice* m_device = nullptr;
+    std::vector<CachedTexture> m_textures;
+    std::vector<CachedMesh> m_meshes;
+};
+
+} // namespace particles

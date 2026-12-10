@@ -1,6 +1,7 @@
 #include "particles/simulation/ParticleSystemXml.h"
 
 #include "particles/core/Base64.h"
+#include "particles/core/Fbx.h"
 #include "particles/core/Xml.h"
 #include "particles/simulation/Modules.h"
 
@@ -166,6 +167,19 @@ public:
             texture.SetAttribute("height", std::to_string(value->height));
             texture.text = EncodeBase64(value->pixels, kBase64LineLength);
         }
+    }
+
+    void MeshValue(const ParameterName& name, std::shared_ptr<const Mesh>& value) override
+    {
+        // The model file is embedded as it is; a mesh made in memory has none and is not saved.
+        if (!value || value->sourceFile.empty())
+        {
+            return; // no element: no mesh
+        }
+        XmlElement& mesh = AddChild("Mesh", name);
+        mesh.SetAttribute("name", value->name);
+        mesh.SetAttribute("encoding", "file");
+        mesh.text = EncodeBase64(value->sourceFile, kBase64LineLength);
     }
 
     void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()> get,
@@ -334,6 +348,42 @@ public:
         {
             Warn(texture->line, label + ": unknown encoding " + Quote(*encoding) + ", no texture");
         }
+    }
+
+    void MeshValue(const ParameterName& name, std::shared_ptr<const Mesh>& value) override
+    {
+        const XmlElement* mesh = Child("Mesh", name);
+        if (!mesh)
+        {
+            return;
+        }
+        const std::string* meshName = mesh->FindAttribute("name");
+        const std::string label = meshName ? Quote(*meshName) : std::string("mesh");
+
+        const std::string* encoding = mesh->FindAttribute("encoding");
+        if (encoding && *encoding != "file")
+        {
+            Warn(mesh->line, label + ": unknown encoding " + Quote(*encoding) + ", no mesh");
+            return;
+        }
+        std::vector<uint8_t> bytes;
+        if (!DecodeBase64(mesh->text, bytes))
+        {
+            Warn(mesh->line, label + ": the embedded data is not valid Base64, no mesh");
+            return;
+        }
+
+        MeshLoadResult loaded = LoadFbxMesh(bytes, meshName ? *meshName : "", m_decodeImage);
+        if (!loaded.mesh)
+        {
+            Warn(mesh->line, label + ": cannot read the embedded model (" + loaded.error + "), no mesh");
+            return;
+        }
+        for (const std::string& warning : loaded.warnings)
+        {
+            Warn(mesh->line, label + ": " + warning);
+        }
+        value = std::move(loaded.mesh);
     }
 
     void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()>,

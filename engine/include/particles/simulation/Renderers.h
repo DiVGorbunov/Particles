@@ -1,6 +1,7 @@
 #pragma once
 
 #include "particles/core/Image.h"
+#include "particles/core/Mesh.h"
 #include "particles/simulation/Parameters.h"
 
 #include <cstdint>
@@ -24,6 +25,9 @@ enum class BlendMode : uint8_t
 {
     Additive,   // order-independent, for fire, sparks, glow
     AlphaBlend, // for smoke and dust; drawn back to front within an emitter
+    // Solid: writes depth and needs no sorting; drawn before everything translucent. Pixels
+    // whose alpha (texture times particle color) is below 0.5 are cut out.
+    Opaque,
 };
 
 class RendererDesc
@@ -42,7 +46,7 @@ public:
     // Settings every type has; they carry over when an emitter switches to another type.
     BlendMode blendMode = BlendMode::Additive;
     // Multiplied by the particle color; nullptr draws the type's default (a soft dot for
-    // sprites, a strip soft at its edges for ribbons).
+    // sprites, a strip soft at its edges for ribbons, the mesh's own texture for meshes).
     std::shared_ptr<const Image> texture;
 
 protected:
@@ -122,6 +126,48 @@ public:
     // Extra points between two particles, on a smooth curve through them (Catmull-Rom), so
     // a ribbon of few particles still bends smoothly.
     uint32_t subdivisions = 2;
+
+    std::string_view GetTypeId() const override { return kTypeId; }
+    std::string_view GetTypeName() const override { return kTypeName; }
+    void Reflect(ParameterVisitor& visitor) override;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Mesh: a copy of a mesh per particle, at the particle's position, scaled by its size, turned
+// by its rotation and tinted by its color. Unlit: the texture times the color, as for sprites.
+// ---------------------------------------------------------------------------------------------
+
+enum class MeshAlignment : uint8_t
+{
+    // The mesh's axes are those of the simulation space (the world, or the emitter for Local),
+    // turned by the particle's rotation about the spin axis.
+    SpaceAxes,
+    // The mesh's Y axis points along the velocity; the rotation spins the mesh about it.
+    Velocity,
+};
+
+enum class MeshSpinAxis : uint8_t
+{
+    Random, // an axis of its own for every particle, so they tumble each their own way
+    X,      // the mesh's own axes
+    Y,
+    Z,
+};
+
+class MeshRendererDesc final : public RendererDesc
+{
+public:
+    static constexpr std::string_view kTypeId = "Mesh";
+    static constexpr std::string_view kTypeName = "Mesh";
+
+    MeshRendererDesc() { blendMode = BlendMode::Opaque; }
+
+    // nullptr draws a cube. RendererDesc::texture, when set, replaces the mesh's own albedo.
+    std::shared_ptr<const Mesh> mesh;
+    MeshAlignment alignment = MeshAlignment::SpaceAxes;
+    // What the particle's rotation (Initial Rotation, Rotation Over Life) turns the mesh about,
+    // with SpaceAxes alignment.
+    MeshSpinAxis spinAxis = MeshSpinAxis::Random;
 
     std::string_view GetTypeId() const override { return kTypeId; }
     std::string_view GetTypeName() const override { return kTypeName; }

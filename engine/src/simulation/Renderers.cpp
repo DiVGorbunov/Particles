@@ -5,12 +5,20 @@ namespace particles {
 namespace {
 
 // Options in enum value order.
-constexpr ChoiceOption kBlendModeNames[] = { { "Additive", "Additive" }, { "AlphaBlend", "Alpha blend" } };
+constexpr ChoiceOption kBlendModeNames[] = { { "Additive", "Additive" },
+                                              { "AlphaBlend", "Alpha blend" },
+                                              { "Opaque", "Opaque" } };
 constexpr ChoiceOption kAlignmentNames[] = { { "Camera", "Camera" }, { "Velocity", "Velocity" } };
 constexpr ChoiceOption kTimingNames[] = { { "FramesPerSecond", "Frames per second" },
                                           { "OverLifetime", "Over lifetime" } };
 constexpr ChoiceOption kTextureModeNames[] = { { "Stretch", "Stretch over the ribbon" },
                                                { "Tile", "Tile by length" } };
+constexpr ChoiceOption kMeshAlignmentNames[] = { { "SpaceAxes", "Simulation space axes" },
+                                                 { "Velocity", "Velocity" } };
+constexpr ChoiceOption kSpinAxisNames[] = { { "Random", "Random per particle" },
+                                            { "X", "X" },
+                                            { "Y", "Y" },
+                                            { "Z", "Z" } };
 
 template <typename T>
 std::unique_ptr<RendererDesc> Create()
@@ -49,11 +57,21 @@ void RibbonRendererDesc::Reflect(ParameterVisitor& visitor)
     visitor.UInt({ "subdivisions", "Subdivisions" }, subdivisions, 0, 16);
 }
 
+void MeshRendererDesc::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModeNames);
+    visitor.MeshValue({ "mesh", "Mesh" }, mesh);
+    visitor.Texture({ "texture", "Texture" }, texture);
+    visitor.Enum({ "alignment", "Alignment" }, alignment, kMeshAlignmentNames);
+    visitor.Enum({ "spinAxis", "Spin axis" }, spinAxis, kSpinAxisNames);
+}
+
 std::span<const RendererType> GetRendererTypes()
 {
     static constexpr RendererType types[] = {
         Describe<SpriteRendererDesc>(),
         Describe<RibbonRendererDesc>(),
+        Describe<MeshRendererDesc>(),
     };
     return types;
 }

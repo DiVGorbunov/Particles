@@ -147,7 +147,8 @@ bool GridRenderer::Init(rhi::IDevice& device)
     pipeline.vertexAttributes = vertexAttributes;
     pipeline.uniformBuffers = uniformBuffers;
     pipeline.topology = rhi::PrimitiveTopology::LineList;
-    // The grid is drawn first and writes depth, so particles below the floor end up behind it.
+    // The grid is drawn after the opaque meshes (its lines blend over them) and before the
+    // translucent particles; it writes depth, so translucent particles below the floor end up behind it.
     pipeline.depthStencil = { .depthTestEnable = true, .depthWriteEnable = true,
                               .depthCompare = rhi::CompareOp::LessEqual };
     pipeline.blend = rhi::BlendState::AlphaBlend();

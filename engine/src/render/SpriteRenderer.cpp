@@ -6,12 +6,13 @@
 #include "particles/rhi/Device.h"
 #include "particles/simulation/ParticleSystemInstance.h"
 #include "render/FrameConstants.h"
-#include "render/ParticleTextureCache.h"
+#include "render/GpuAssetCache.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <string>
 
 namespace particles {
 
@@ -57,7 +58,8 @@ void main()
 }
 )";
 
-constexpr const char* kPixelShaderSource = R"(#version 300 es
+// After the #version line (see MakePixelShaderSource).
+constexpr const char* kPixelShaderBody = R"(
 precision mediump float;
 
 uniform sampler2D uSprite;
@@ -69,7 +71,15 @@ out vec4 outColor;
 
 void main()
 {
-    outColor = texture(uSprite, vTexCoord) * vColor;
+    vec4 color = texture(uSprite, vTexCoord) * vColor;
+#ifdef ALPHA_CUTOUT
+    if (color.a < 0.5)
+    {
+        discard;
+    }
+    color.a = 1.0;
+#endif
+    outColor = color;
 }
 )";
 
@@ -158,10 +168,10 @@ SpriteRenderer::~SpriteRenderer()
     Shutdown();
 }
 
-bool SpriteRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textureCache)
+bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
 {
     m_device = &device;
-    m_textures = &textureCache;
+    m_assets = &assets;
 
     m_quadVertices = device.CreateBuffer({
         .usage = rhi::BufferUsage::Vertex,
@@ -191,14 +201,21 @@ bool SpriteRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textureCac
         .source = kVertexShaderSource,
         .debugName = "SpriteVS",
     });
+    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, false);
     m_pixelShader = device.CreateShader({
         .stage = rhi::ShaderStage::Pixel,
-        .source = kPixelShaderSource,
+        .source = pixelShader,
         .debugName = "SpritePS",
+    });
+    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, true);
+    m_cutoutPixelShader = device.CreateShader({
+        .stage = rhi::ShaderStage::Pixel,
+        .source = cutoutPixelShader,
+        .debugName = "SpriteCutoutPS",
     });
 
     if (!m_quadVertices || !m_quadIndices || !m_defaultTexture || !m_vertexShader || !m_pixelShader ||
-        !EnsureInstanceCapacity(kInitialInstanceCapacity))
+        !m_cutoutPixelShader || !EnsureInstanceCapacity(kInitialInstanceCapacity))
     {
         Shutdown();
         return false;
@@ -227,23 +244,23 @@ bool SpriteRenderer::Init(rhi::IDevice& device, ParticleTextureCache& textureCac
 
     rhi::PipelineDesc pipeline;
     pipeline.vertexShader = m_vertexShader;
-    pipeline.pixelShader = m_pixelShader;
     pipeline.vertexBuffers = vertexBuffers;
     pipeline.vertexAttributes = vertexAttributes;
     pipeline.uniformBuffers = uniformBuffers;
     pipeline.textures = textures;
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
-    // Typical particle setup: test against the scene depth, but never write it.
-    pipeline.depthStencil = { .depthTestEnable = true, .depthWriteEnable = false,
-                              .depthCompare = rhi::CompareOp::LessEqual };
     pipeline.colorFormat = device.GetSwapchainColorFormat();
     pipeline.depthFormat = device.GetSwapchainDepthFormat();
 
-    // One pipeline per blend mode; everything else is shared.
-    for (const BlendMode mode : { BlendMode::Additive, BlendMode::AlphaBlend })
+    // One pipeline per blend mode; everything else is shared. Blended sprites test against the
+    // scene depth but never write it; opaque ones are cut out by alpha and write it.
+    for (const BlendMode mode : kBlendModes)
     {
+        const std::string name = "Sprites" + std::string(GetBlendModeName(mode));
+        pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
         pipeline.blend = ToBlendState(mode);
-        pipeline.debugName = mode == BlendMode::Additive ? "SpritesAdditive" : "SpritesAlphaBlend";
+        pipeline.depthStencil = ToDepthState(mode);
+        pipeline.debugName = name;
         rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)];
         handle = device.CreatePipeline(pipeline);
         if (!handle)
@@ -269,6 +286,7 @@ void SpriteRenderer::Shutdown()
     }
     m_device->Destroy(m_vertexShader);
     m_device->Destroy(m_pixelShader);
+    m_device->Destroy(m_cutoutPixelShader);
     m_device->Destroy(m_defaultTexture);
     m_device->Destroy(m_instances);
     m_device->Destroy(m_quadIndices);
@@ -276,6 +294,7 @@ void SpriteRenderer::Shutdown()
 
     m_vertexShader = {};
     m_pixelShader = {};
+    m_cutoutPixelShader = {};
     m_defaultTexture = {};
     m_instances = {};
     m_quadIndices = {};
@@ -284,7 +303,7 @@ void SpriteRenderer::Shutdown()
     m_instanceData.clear();
     m_batches.clear();
     m_device = nullptr;
-    m_textures = nullptr;
+    m_assets = nullptr;
 }
 
 void SpriteRenderer::BeginFrame(const Matrix4x4& view)
@@ -306,7 +325,7 @@ uint32_t SpriteRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
     }
 
     // Sprite texture and its flipbook layout; the default dot is a single frame.
-    rhi::TextureHandle texture = m_textures->Get(renderer->texture);
+    rhi::TextureHandle texture = m_assets->GetTexture(renderer->texture);
     const bool textured = static_cast<bool>(texture);
     if (!textured)
     {

@@ -2,21 +2,25 @@
 # backend selected for this build. Has no Qt dependency, so it can later be reused by a
 # runtime player or tests.
 #
-#   include/particles/core        Engine, logging, math, matrices, curves, random, XML (public)
+#   include/particles/core        Engine, logging, math, matrices, curves, random, XML, images,
+#                                 meshes and FBX loading (public)
 #   include/particles/scene       Scene, SceneObject, components, camera  (public)
 #   include/particles/simulation  particle data, modules, renderer types, assets, instances (public)
 #   include/particles/rhi         render hardware interface               (public)
 #   src/rhi/<backend>             RHI implementations: webgl, later dx12
 #   src/render                    frame renderer on top of the RHI
+#   third_party/ufbx              FBX reader (ufbx, MIT or public domain), private to the engine
 
 add_library(particles_engine STATIC
     include/particles/core/Base64.h
     include/particles/core/Curve.h
     include/particles/core/Engine.h
+    include/particles/core/Fbx.h
     include/particles/core/Image.h
     include/particles/core/Log.h
     include/particles/core/Math.h
     include/particles/core/Matrix.h
+    include/particles/core/Mesh.h
     include/particles/core/Random.h
     include/particles/core/Transform.h
     include/particles/core/Xml.h
@@ -27,6 +31,7 @@ add_library(particles_engine STATIC
     include/particles/rhi/Types.h
     include/particles/scene/CameraComponent.h
     include/particles/scene/Component.h
+    include/particles/scene/MeshComponent.h
     include/particles/scene/ParticleSystemComponent.h
     include/particles/scene/Scene.h
     include/particles/scene/SceneObject.h
@@ -41,6 +46,7 @@ add_library(particles_engine STATIC
 
     src/core/Base64.cpp
     src/core/Engine.cpp
+    src/core/Fbx.cpp
     src/core/Log.cpp
     src/core/Xml.cpp
 
@@ -48,13 +54,18 @@ add_library(particles_engine STATIC
     src/rhi/DeviceFactory.h
     src/rhi/HandlePool.h
 
+    src/render/BlendModes.h
     src/render/FrameConstants.h
+    src/render/GpuAssetCache.cpp
+    src/render/GpuAssetCache.h
     src/render/GridRenderer.cpp
     src/render/GridRenderer.h
+    src/render/MeshDrawer.cpp
+    src/render/MeshDrawer.h
+    src/render/MeshParticleRenderer.cpp
+    src/render/MeshParticleRenderer.h
     src/render/ParticleRenderer.cpp
     src/render/ParticleRenderer.h
-    src/render/ParticleTextureCache.cpp
-    src/render/ParticleTextureCache.h
     src/render/ParticleTypeRenderer.h
     src/render/Renderer.cpp
     src/render/Renderer.h
@@ -83,6 +94,16 @@ target_include_directories(particles_engine
 target_compile_features(particles_engine PUBLIC cxx_std_20)
 target_compile_definitions(particles_engine PRIVATE PARTICLES_VERSION_STRING="${PROJECT_VERSION}")
 particles_set_compile_options(particles_engine)
+
+# ufbx reads FBX models (LoadFbxMesh). Built with only what the engine uses: triangulation and
+# vertex deduplication, no evaluation, subdivision or OBJ support. Its own warnings are left alone.
+add_library(ufbx STATIC
+    third_party/ufbx/ufbx.c
+    third_party/ufbx/ufbx.h
+)
+target_include_directories(ufbx SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ufbx)
+target_compile_definitions(ufbx PRIVATE UFBX_MINIMAL UFBX_ENABLE_TRIANGULATION UFBX_ENABLE_INDEX_GENERATION)
+target_link_libraries(particles_engine PRIVATE ufbx)
 
 if(PARTICLES_RENDER_BACKEND STREQUAL "WebGL2")
     target_sources(particles_engine PRIVATE

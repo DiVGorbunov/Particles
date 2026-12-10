@@ -16,6 +16,8 @@ qt_add_executable(particles_editor
     src/ImageLoader.h
     src/MainWindow.cpp
     src/MainWindow.h
+    src/MeshLoader.cpp
+    src/MeshLoader.h
     src/ParameterTable.cpp
     src/ParameterTable.h
     src/ParticleSystemEditor.cpp
@@ -32,11 +34,13 @@ target_link_libraries(particles_editor PRIVATE
 )
 particles_set_compile_options(particles_editor)
 
-# Demo assets compiled into the executable as Qt resources (":/textures/...").
+# Demo assets compiled into the executable as Qt resources (":/textures/...", ":/models/...").
 qt_add_resources(particles_editor "demo_assets"
     PREFIX "/"
     BASE assets
     FILES
+        assets/models/crystal.fbx
+        assets/models/rock.fbx
         assets/textures/explosion_8x6.png
         assets/textures/fireball_5x4.png
         assets/textures/flame_8x8.png

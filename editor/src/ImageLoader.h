@@ -15,3 +15,7 @@ std::shared_ptr<particles::Image> LoadImage(const QString& path);
 
 // Encoded file contents, e.g. from a file the user picked; `name` is used for logs and UI.
 std::shared_ptr<particles::Image> LoadImageFromData(const QByteArray& data, const QString& name);
+
+// LoadImageFromData for the engine's loaders, which ask the host to decode the image files they
+// find embedded (particle system XML, FBX models).
+particles::ImageDecoder GetImageDecoder();

@@ -3,6 +3,7 @@
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
 #include "particles/scene/CameraComponent.h"
+#include "particles/scene/MeshComponent.h"
 #include "particles/scene/ParticleSystemComponent.h"
 #include "particles/scene/Scene.h"
 #include "render/FrameConstants.h"
@@ -37,13 +38,18 @@ bool Renderer::Init()
         .size = sizeof(FrameConstants),
         .debugName = "FrameConstants",
     });
-    return m_frameConstants && m_gridRenderer.Init(m_device) && m_particleRenderer.Init(m_device);
+    m_assets.Init(m_device);
+    return m_frameConstants && m_gridRenderer.Init(m_device) &&
+           m_sceneMeshes.Init(m_device, m_assets, "SceneMeshes") && m_particleRenderer.Init(m_device, m_assets);
 }
 
 void Renderer::Shutdown()
 {
+    // The cache goes last: the others draw with its textures and meshes.
     m_particleRenderer.Shutdown();
+    m_sceneMeshes.Shutdown();
     m_gridRenderer.Shutdown();
+    m_assets.Shutdown();
     m_device.Destroy(m_frameConstants);
     m_frameConstants = {};
 }
@@ -58,6 +64,22 @@ RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
 
     const FrameConstants constants = ComputeFrameConstants(scene);
     m_device.UpdateBuffer(m_frameConstants, 0, &constants, sizeof(constants));
+    m_assets.ReleaseUnused();
+
+    // Static meshes, in creation order, so copies of one mesh next to each other share a draw.
+    m_sceneMeshes.BeginFrame();
+    for (const auto& object : scene.GetObjects())
+    {
+        const auto* meshComponent = object->GetComponent<MeshComponent>();
+        if (meshComponent == nullptr || !meshComponent->GetMesh())
+        {
+            continue;
+        }
+        const Transform placement = object->GetWorldTransform();
+        const MeshInstance instance = { placement.position, placement.scale, placement.rotation };
+        m_sceneMeshes.Add(meshComponent->GetMesh(), meshComponent->GetTexture(), BlendMode::Opaque, { &instance, 1 },
+                          true);
+    }
 
     // Collect every emitter of every particle system. Systems go from the farthest to the
     // nearest (by the view depth of their object), so alpha-blended systems in front cover
@@ -97,15 +119,20 @@ RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
         .clearDepth = 1.0f,
         .debugName = "Main",
     });
+    // Everything that writes depth first, so translucent particles blend over all of it.
+    m_sceneMeshes.DrawAll(*commands, m_frameConstants);
+    m_particleRenderer.Upload();
+    m_particleRenderer.DrawOpaque(*commands, m_frameConstants);
     m_gridRenderer.Draw(*commands, m_frameConstants);
-    m_particleRenderer.Draw(*commands, m_frameConstants);
+    m_particleRenderer.DrawTranslucent(*commands, m_frameConstants);
     commands->EndRenderPass();
 
     m_device.EndFrame();
 
     return {
         .particleCount = m_particleRenderer.GetParticleCount(),
-        .drawCalls = m_gridRenderer.GetDrawCallCount() + m_particleRenderer.GetDrawCallCount(),
+        .drawCalls = m_gridRenderer.GetDrawCallCount() + m_sceneMeshes.GetBatchCount() +
+                     m_particleRenderer.GetDrawCallCount(),
     };
 }
 
