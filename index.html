@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  Host page for the web build of the Particles editor.
+  Generated into the build output by CMake (configure_file, @ONLY): variables in at-signs are substituted.
+
+  Layout: the Qt UI runs inside #qt-ui; the engine renders into its own WebGL 2.0 context on #viewport.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0">
+  <title>Particles Editor 0.1.0</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0f1115;
+      color: #c9d1d9;
+      font: 14px system-ui, sans-serif;
+    }
+    #app {
+      display: flex;
+      height: 100%;
+    }
+    #qt-panel {
+      position: relative;
+      flex: 0 0 480px;
+      border-right: 1px solid #2b303b;
+    }
+    #qt-ui {
+      width: 100%;
+      height: 100%;
+    }
+    #status {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+    }
+    #viewport {
+      display: block;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="qt-panel">
+      <div id="qt-ui"></div>
+      <div id="status">Loading Particles Editor…</div>
+    </div>
+    <canvas id="viewport"></canvas>
+  </div>
+
+  <script src="particles_editor.js"></script>
+  <script src="qtloader.js"></script>
+  <script>
+    (async () => {
+      // The right button rotates the camera: keep the browser's context menu off the viewport.
+      document.getElementById('viewport').addEventListener('contextmenu', (event) => event.preventDefault());
+
+      const status = document.getElementById('status');
+      const showStatus = (text) => {
+        status.textContent = text;
+        status.style.display = 'flex';
+      };
+
+      try {
+        await qtLoad({
+          qt: {
+            entryFunction: window.createParticlesEditor,
+            containerElements: [document.getElementById('qt-ui')],
+            onLoaded: () => { status.style.display = 'none'; },
+            onExit: (exitData) => {
+              let text = 'Application exited';
+              if (exitData.code !== undefined) text += ` with code ${exitData.code}`;
+              if (exitData.text !== undefined) text += ` (${exitData.text})`;
+              showStatus(text);
+            },
+          },
+        });
+      } catch (error) {
+        console.error(error);
+        showStatus(`Failed to start: ${error}`);
+      }
+    })();
+  </script>
+</body>
+</html>
