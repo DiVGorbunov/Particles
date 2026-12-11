@@ -57,12 +57,13 @@ void WebGLCommandList::BeginRenderPass(const RenderPassDesc& desc)
         return;
     }
     GLuint framebuffer = 0;
-    m_offscreen = !desc.colorTargets.empty();
+    m_offscreen = !desc.colorTargets.empty() || desc.depthTarget;
     if (m_offscreen)
     {
-        framebuffer = m_device.GetFramebuffer(desc.colorTargets, m_targetExtent);
+        framebuffer = m_device.GetFramebuffer(desc.colorTargets, desc.depthTarget, m_targetExtent);
         if (framebuffer == 0)
         {
+            m_offscreen = false;
             return; // logged; draws fail as outside a render pass
         }
     }
@@ -91,6 +92,19 @@ void WebGLCommandList::BeginRenderPass(const RenderPassDesc& desc)
             for (size_t i = 0; i < desc.colorTargets.size(); ++i)
             {
                 glClearBufferfv(GL_COLOR, static_cast<GLint>(i), color);
+            }
+        }
+        if (desc.depthTarget && desc.depthLoadOp == LoadOp::Clear)
+        {
+            const WebGLTexture* depth = m_device.GetTexture(desc.depthTarget);
+            glDepthMask(GL_TRUE);
+            if (depth->format == Format::D24UnormS8Uint)
+            {
+                glClearBufferfi(GL_DEPTH_STENCIL, 0, desc.clearDepth, 0);
+            }
+            else
+            {
+                glClearBufferfv(GL_DEPTH, 0, &desc.clearDepth);
             }
         }
         m_pipelineDirty = true;
@@ -129,6 +143,53 @@ void WebGLCommandList::EndRenderPass()
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         m_offscreen = false;
     }
+}
+
+void WebGLCommandList::CopyTexture(TextureHandle source, TextureHandle destination)
+{
+    if (m_inRenderPass)
+    {
+        LogError("WebGL2: CopyTexture inside a render pass");
+        return;
+    }
+    const WebGLTexture* from = m_device.GetTexture(source);
+    const WebGLTexture* to = m_device.GetTexture(destination);
+    if (from == nullptr || to == nullptr || !from->renderTarget || !to->renderTarget || from->format != to->format ||
+        from->width != to->width || from->height != to->height)
+    {
+        LogError("WebGL2: CopyTexture needs two render target textures of one size and format");
+        return;
+    }
+    // A blit between two framebuffers: color or depth, at the same size, so no filtering.
+    const bool depth = IsDepthFormat(from->format);
+    Extent2D extent;
+    const GLuint read = depth ? m_device.GetFramebuffer({}, source, extent)
+                              : m_device.GetFramebuffer({ &source, 1 }, {}, extent);
+    const GLuint draw = depth ? m_device.GetFramebuffer({}, destination, extent)
+                              : m_device.GetFramebuffer({ &destination, 1 }, {}, extent);
+    if (read == 0 || draw == 0)
+    {
+        return; // logged
+    }
+    const auto width = static_cast<GLint>(from->width);
+    const auto height = static_cast<GLint>(from->height);
+    // Blits obey the scissor test and the write masks.
+    glDisable(GL_SCISSOR_TEST);
+    if (depth)
+    {
+        glDepthMask(GL_TRUE);
+    }
+    else
+    {
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
+    glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, depth ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT,
+                      GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    m_pipelineDirty = true; // the masks are the pipeline's again at the next draw
 }
 
 void WebGLCommandList::SetPipeline(PipelineHandle pipeline)

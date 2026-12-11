@@ -28,6 +28,10 @@ public:
     virtual void BeginRenderPass(const RenderPassDesc& desc) = 0;
     virtual void EndRenderPass() = 0;
 
+    // Copies all of `source` into `destination`, outside render passes. Both are render target
+    // textures of the same size and format (color or depth).
+    virtual void CopyTexture(TextureHandle source, TextureHandle destination) = 0;
+
     virtual void SetPipeline(PipelineHandle pipeline) = 0;
     virtual void SetViewport(const Viewport& viewport) = 0;
     virtual void SetScissor(const Rect& scissor) = 0;

@@ -5,6 +5,7 @@
 #include "particles/simulation/ParticleSystemInstance.h"
 #include "render/FrameConstants.h"
 #include "render/GpuAssetCache.h"
+#include "render/SceneTargets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,19 +17,22 @@ namespace particles {
 namespace {
 
 // GLSL ES 3.00 for the WebGL2 backend. With DX12 these become HLSL compiled for both backends.
-constexpr const char* kVertexShaderSource = "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS R"(
+constexpr const char* kVertexShaderSource =
+    "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS PARTICLES_GLSL_COLOR R"(
 layout(location = 0) in vec4 aPosition; // xyz: world position on the center line, w: half width
 layout(location = 1) in vec4 aTangent;  // xyz: world direction of the center line, w: texture U
-layout(location = 2) in float aSide;    // -1 or +1: the edge of the strip this vertex is on
-layout(location = 3) in vec4 aColor;
+layout(location = 2) in vec3 aSide;     // x: -1 or +1, the edge of the strip; y: soft fade distance, z: intensity
+layout(location = 3) in vec4 aColor;    // as the editor shows it (sRGB)
 
 out vec2 vTexCoord;
 out vec4 vColor;
+out vec4 vParams;
 
 void main()
 {
-    vColor = aColor;
-    vTexCoord = vec2(aTangent.w, 0.5 - 0.5 * aSide);
+    vColor = vec4(SrgbToLinear(aColor.rgb) * aSide.z, aColor.a);
+    vParams = vec4(aSide.y, 0.0, 0.0, 0.0);
+    vTexCoord = vec2(aTangent.w, 0.5 - 0.5 * aSide.x);
 
     // Move the vertex across the ribbon in view space, perpendicular to the center line and to
     // the line of sight (the camera is at the view-space origin), so the strip faces the camera
@@ -38,19 +42,18 @@ void main()
     vec3 across = cross(viewTangent, viewPosition);
     float acrossLength = length(across);
     across = acrossLength > 1e-6 ? across / acrossLength : vec3(0.0);
-    viewPosition += across * (aSide * aPosition.w);
+    viewPosition += across * (aSide.x * aPosition.w);
     gl_Position = uProjection * vec4(viewPosition, 1.0);
 }
 )";
 
-// After the #version line (see MakePixelShaderSource).
+// See MakePixelShaderSource. Like sprites, without distortion.
 constexpr const char* kPixelShaderBody = R"(
-precision mediump float;
-
 uniform sampler2D uRibbon;
 
 in vec2 vTexCoord;
 in vec4 vColor;
+in vec4 vParams; // x: soft fade distance
 
 out vec4 outColor;
 
@@ -63,6 +66,8 @@ void main()
         discard;
     }
     color.a = 1.0;
+#else
+    color.a *= SoftFade(vParams.x);
 #endif
     outColor = color;
 }
@@ -131,13 +136,13 @@ bool RibbonRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         .source = kVertexShaderSource,
         .debugName = "RibbonVS",
     });
-    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, false);
+    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Translucent);
     m_pixelShader = device.CreateShader({
         .stage = rhi::ShaderStage::Pixel,
         .source = pixelShader,
         .debugName = "RibbonPS",
     });
-    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, true);
+    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Opaque);
     m_cutoutPixelShader = device.CreateShader({
         .stage = rhi::ShaderStage::Pixel,
         .source = cutoutPixelShader,
@@ -156,7 +161,7 @@ bool RibbonRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
     constexpr rhi::VertexAttribute vertexAttributes[] = {
         { .location = 0, .format = rhi::Format::RGBA32Float, .bufferSlot = 0, .offset = offsetof(Vertex, x) },
         { .location = 1, .format = rhi::Format::RGBA32Float, .bufferSlot = 0, .offset = offsetof(Vertex, tx) },
-        { .location = 2, .format = rhi::Format::R32Float, .bufferSlot = 0, .offset = offsetof(Vertex, side) },
+        { .location = 2, .format = rhi::Format::RGB32Float, .bufferSlot = 0, .offset = offsetof(Vertex, side) },
         { .location = 3, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 0, .offset = offsetof(Vertex, color) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
@@ -173,19 +178,24 @@ bool RibbonRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
     pipeline.vertexBuffers = vertexBuffers;
     pipeline.vertexAttributes = vertexAttributes;
     pipeline.uniformBuffers = uniformBuffers;
-    pipeline.textures = textureBindings;
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
     // Both faces: which side of the strip faces the camera changes as it bends.
     pipeline.rasterizer.cullMode = rhi::CullMode::None;
-    pipeline.colorFormat = device.GetSwapchainColorFormat();
-    pipeline.depthFormat = device.GetSwapchainDepthFormat();
+    pipeline.depthFormat = kSceneDepthFormat;
 
-    // Like sprites: blended ribbons test against the scene depth but never write it; opaque
-    // ones are cut out by alpha and write it.
+    // Like sprites: blended ribbons test against the scene depth but never write it, and fade
+    // near it; opaque ones are cut out by alpha and write it. No distortion.
     for (const BlendMode mode : kBlendModes)
     {
+        if (mode == BlendMode::Distortion)
+        {
+            continue;
+        }
         const std::string name = "Ribbons" + std::string(GetBlendModeName(mode));
+        const auto pipelineTextures = MakePipelineTextures(textureBindings, mode);
         pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
+        pipeline.textures = pipelineTextures.Get();
+        pipeline.colorFormat = GetSceneTargetFormat(device.GetCaps(), mode);
         pipeline.blend = ToBlendState(mode);
         pipeline.depthStencil = ToDepthState(mode);
         pipeline.debugName = name;
@@ -244,7 +254,8 @@ uint32_t RibbonRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
     const ParticleData& particles = emitter.GetParticles();
     const EmitterAsset& asset = emitter.GetAsset();
     const auto* renderer = dynamic_cast<const RibbonRendererDesc*>(asset.renderer.get());
-    if (particles.count < 2 || renderer == nullptr || m_device == nullptr)
+    if (particles.count < 2 || renderer == nullptr || m_device == nullptr ||
+        renderer->blendMode == BlendMode::Distortion) // not supported
     {
         return kNoBatch;
     }
@@ -334,13 +345,16 @@ void RibbonRenderer::AppendStrip(const RibbonRendererDesc& renderer)
     const float uScale = tiled ? 1.0f / std::max(renderer.tileLength, 0.01f) : 1.0f / std::max(totalLength, 1e-6f);
 
     // Two vertices per point: one on each edge of the strip.
-    const auto makeVertex = [](const Point& point, const Float3& tangent, float u, float side) {
+    const float softFade = IsOpaque(renderer.blendMode) ? 0.0f : renderer.softFadeDistance;
+    const auto makeVertex = [&](const Point& point, const Float3& tangent, float u, float side) {
         return Vertex{
             .x = point.position.x, .y = point.position.y, .z = point.position.z,
             .halfWidth = 0.5f * point.size,
             .tx = tangent.x, .ty = tangent.y, .tz = tangent.z,
             .u = u,
             .side = side,
+            .softFade = softFade,
+            .intensity = renderer.intensity,
             .color = PackRGBA8(point.color),
         };
     };

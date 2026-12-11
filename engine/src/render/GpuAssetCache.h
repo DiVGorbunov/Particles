@@ -26,6 +26,13 @@ struct GpuMesh
     explicit operator bool() const { return indexCount > 0; }
 };
 
+// How the RGB of an image is read.
+enum class ImageColorSpace : uint8_t
+{
+    Srgb,   // colors (how images are painted): sampled as linear values
+    Linear, // data, such as distortion directions: sampled as stored
+};
+
 // GPU copies of the images, meshes and vector fields that assets and scene components draw
 // with, shared by every renderer of a frame. Each is uploaded on first use and released once
 // nothing but the cache references it any more.
@@ -42,8 +49,9 @@ public:
     void Shutdown();
 
     // The texture of `image`; a null handle if `image` is null or could not be uploaded (the
-    // caller then draws with its default texture).
-    rhi::TextureHandle GetTexture(const std::shared_ptr<const Image>& image);
+    // caller then draws with its default texture). An image read both ways gets two textures.
+    rhi::TextureHandle GetTexture(const std::shared_ptr<const Image>& image,
+                                  ImageColorSpace colorSpace = ImageColorSpace::Srgb);
 
     // The buffers of `mesh`; empty if `mesh` is null or could not be uploaded (the caller then
     // draws its default mesh).
@@ -61,6 +69,7 @@ private:
     struct CachedTexture
     {
         std::shared_ptr<const Image> image;
+        ImageColorSpace colorSpace = ImageColorSpace::Srgb;
         rhi::TextureHandle handle; // null if the image could not be uploaded
     };
 

@@ -160,7 +160,7 @@ uint32_t MeshParticleRenderer::Submit(const EmitterInstance& emitter, const Matr
             const Float3 axis = GetSpinAxis(renderer->spinAxis, particles.seed[i]);
             rotation = spaceRotation * Quat::FromAxisAngle(axis, particles.rotation[i]);
         }
-        m_instances.push_back({ position, scale, rotation, PackRGBA8(particles.color[i]) });
+        m_instances.push_back({ position, scale, rotation, PackRGBA8(particles.color[i]), renderer->intensity });
     }
 
     if (renderer->blendMode == BlendMode::AlphaBlend)

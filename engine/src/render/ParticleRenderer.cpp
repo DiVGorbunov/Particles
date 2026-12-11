@@ -57,6 +57,7 @@ void ParticleRenderer::Shutdown()
     }
     m_opaqueDraws.clear();
     m_translucentDraws.clear();
+    m_distortionDraws.clear();
     m_device = nullptr;
 }
 
@@ -64,6 +65,7 @@ void ParticleRenderer::BeginFrame(const Matrix4x4& view)
 {
     m_opaqueDraws.clear();
     m_translucentDraws.clear();
+    m_distortionDraws.clear();
     for (const auto& typeRenderer : m_typeRenderers)
     {
         typeRenderer->BeginFrame(view);
@@ -98,8 +100,10 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
     // The emitter may join the previous draw of its phase only if that draw is the last one so
     // far. Type renderers merge only batches of one blend mode, so a draw of the other phase
     // made by the same type renderer in between is never extended.
-    std::vector<DrawItem>& draws = IsOpaque(emitter.GetAsset().renderer->blendMode) ? m_opaqueDraws
-                                                                                     : m_translucentDraws;
+    const BlendMode blendMode = emitter.GetAsset().renderer->blendMode;
+    std::vector<DrawItem>& draws = IsOpaque(blendMode)                  ? m_opaqueDraws
+                                   : blendMode == BlendMode::Distortion ? m_distortionDraws
+                                                                        : m_translucentDraws;
     const bool canExtendLastBatch = !draws.empty() && draws.back().renderer == typeRenderer;
     const uint32_t batch = typeRenderer->Submit(emitter, systemToWorld, canExtendLastBatch);
     if (batch == ParticleTypeRenderer::kNoBatch)
@@ -122,7 +126,7 @@ void ParticleRenderer::Simulate(rhi::ICommandList& commands)
 
 void ParticleRenderer::Upload()
 {
-    if (m_device == nullptr || (m_opaqueDraws.empty() && m_translucentDraws.empty()))
+    if (m_device == nullptr || (m_opaqueDraws.empty() && m_translucentDraws.empty() && m_distortionDraws.empty()))
     {
         return;
     }
@@ -142,6 +146,11 @@ void ParticleRenderer::DrawTranslucent(rhi::ICommandList& commands, rhi::BufferH
     DrawList(m_translucentDraws, commands, frameConstants);
 }
 
+void ParticleRenderer::DrawDistortion(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
+{
+    DrawList(m_distortionDraws, commands, frameConstants);
+}
+
 void ParticleRenderer::DrawList(const std::vector<DrawItem>& draws, rhi::ICommandList& commands,
                                 rhi::BufferHandle frameConstants)
 {
@@ -157,7 +166,8 @@ void ParticleRenderer::DrawList(const std::vector<DrawItem>& draws, rhi::IComman
 
 uint32_t ParticleRenderer::GetDrawCallCount() const
 {
-    return static_cast<uint32_t>(m_opaqueDraws.size() + m_translucentDraws.size()) + m_gpuRenderer->GetPassCount();
+    return static_cast<uint32_t>(m_opaqueDraws.size() + m_translucentDraws.size() + m_distortionDraws.size()) +
+           m_gpuRenderer->GetPassCount();
 }
 
 uint32_t ParticleRenderer::GetParticleCount() const

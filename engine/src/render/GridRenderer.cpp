@@ -4,6 +4,7 @@
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
 #include "render/FrameConstants.h"
+#include "render/SceneTargets.h"
 
 #include <cmath>
 #include <cstddef>
@@ -21,7 +22,8 @@ constexpr Color kMajorLineColor = { 0.45f, 0.49f, 0.58f, 0.6f }; // every whole 
 constexpr Color kAxisXColor = { 0.85f, 0.3f, 0.3f, 0.9f };
 constexpr Color kAxisZColor = { 0.3f, 0.45f, 0.9f, 0.9f };
 
-constexpr const char* kVertexShaderSource = "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS R"(
+constexpr const char* kVertexShaderSource =
+    "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS PARTICLES_GLSL_COLOR R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec4 aColor;
 
@@ -30,7 +32,7 @@ out vec2 vPlanePosition;
 
 void main()
 {
-    vColor = aColor;
+    vColor = vec4(SrgbToLinear(aColor.rgb), aColor.a);
     vPlanePosition = aPosition.xz;
     gl_Position = uProjection * (uView * vec4(aPosition, 1.0));
 }
@@ -148,12 +150,14 @@ bool GridRenderer::Init(rhi::IDevice& device)
     pipeline.uniformBuffers = uniformBuffers;
     pipeline.topology = rhi::PrimitiveTopology::LineList;
     // The grid is drawn after the opaque meshes (its lines blend over them) and before the
-    // translucent particles; it writes depth, so translucent particles below the floor end up behind it.
+    // translucent particles; it writes depth, so translucent particles below the floor end up
+    // behind it. Soft particles do not fade at its lines: it is drawn after the scene depth is
+    // copied for them.
     pipeline.depthStencil = { .depthTestEnable = true, .depthWriteEnable = true,
                               .depthCompare = rhi::CompareOp::LessEqual };
     pipeline.blend = rhi::BlendState::AlphaBlend();
-    pipeline.colorFormat = device.GetSwapchainColorFormat();
-    pipeline.depthFormat = device.GetSwapchainDepthFormat();
+    pipeline.colorFormat = GetSceneColorFormat(device.GetCaps());
+    pipeline.depthFormat = kSceneDepthFormat;
     pipeline.debugName = "Grid";
 
     m_pipeline = device.CreatePipeline(pipeline);

@@ -63,9 +63,10 @@ public:
     const WebGLTexture* GetTexture(TextureHandle handle) const { return m_textures.Get(handle); }
     // A GL sampler object for this state, created on first use and shared.
     GLuint GetSampler(const SamplerState& state, bool mipmapped);
-    // The framebuffer that renders into these render target textures, created on first use;
-    // 0 (and logged) if they are not valid targets of one size. `extent` receives their size.
-    GLuint GetFramebuffer(std::span<const TextureHandle> targets, Extent2D& extent);
+    // The framebuffer that renders into these render target textures (color targets and an
+    // optional depth target; at least one of them), created on first use; 0 (and logged) if
+    // they are not valid targets of one size. `extent` receives their size.
+    GLuint GetFramebuffer(std::span<const TextureHandle> colorTargets, TextureHandle depthTarget, Extent2D& extent);
 
 private:
     bool MakeCurrent() const;

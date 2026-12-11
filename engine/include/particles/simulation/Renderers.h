@@ -28,6 +28,10 @@ enum class BlendMode : uint8_t
     // Solid: writes depth and needs no sorting; drawn before everything translucent. Pixels
     // whose alpha (texture times particle color) is below 0.5 are cut out.
     Opaque,
+    // Invisible itself: bends what is behind it, like heat haze or a shock wave. The texture's
+    // red and green channels are a 2D direction (0.5 = none; red to the particle's right, green
+    // up), its alpha and the particle's alpha scale it. Sprites only (SupportsDistortion).
+    Distortion,
 };
 
 class RendererDesc
@@ -43,11 +47,20 @@ public:
     // Reports every editable parameter, the shared ones included (see ParameterVisitor).
     virtual void Reflect(ParameterVisitor& visitor) = 0;
 
+    // Whether BlendMode::Distortion draws anything with this type.
+    virtual bool SupportsDistortion() const { return false; }
+
     // Settings every type has; they carry over when an emitter switches to another type.
     BlendMode blendMode = BlendMode::Additive;
     // Multiplied by the particle color; nullptr draws the type's default (a soft dot for
     // sprites, a strip soft at its edges for ribbons, the mesh's own texture for meshes).
     std::shared_ptr<const Image> texture;
+    // Brightness: multiplies the particle color, which is at most 1. The scene is rendered in
+    // HDR, so above 1 a particle is brighter than white and glows (bloom).
+    float intensity = 1.0f;
+    // Soft particles (translucent sprites and ribbons): over this distance in front of opaque
+    // geometry a particle fades out, so it meets the geometry without a hard edge. 0: off.
+    float softFadeDistance = 0.0f;
 
 protected:
     // A desc is copied only as its own type: through the base it would slice.
@@ -96,10 +109,14 @@ public:
 
     SpriteAlignment alignment = SpriteAlignment::Camera;
     SpriteAnimation animation;
+    // BlendMode::Distortion: the largest shift of what is behind, as a fraction of the sprite's
+    // size. Without a texture a sprite bends like a ring-shaped lens (a shock wave).
+    float distortionStrength = 0.1f;
 
     std::string_view GetTypeId() const override { return kTypeId; }
     std::string_view GetTypeName() const override { return kTypeName; }
     void Reflect(ParameterVisitor& visitor) override;
+    bool SupportsDistortion() const override { return true; }
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -134,7 +151,8 @@ public:
 
 // ---------------------------------------------------------------------------------------------
 // Mesh: a copy of a mesh per particle, at the particle's position, scaled by its size, turned
-// by its rotation and tinted by its color. Unlit: the texture times the color, as for sprites.
+// by its rotation and tinted by its color. Unlit: the texture times the color (and intensity),
+// as for sprites.
 // ---------------------------------------------------------------------------------------------
 
 enum class MeshAlignment : uint8_t

@@ -27,9 +27,10 @@ struct MeshInstance
     Float3 position;            // world space
     float scale = 1.0f;         // uniform
     Quat rotation;              // mesh space -> world space
-    uint32_t color = ~0u;       // RGBA8 (PackRGBA8), multiplies the texture
+    uint32_t color = ~0u;       // RGBA8 (PackRGBA8), sRGB; multiplies the texture
+    float intensity = 1.0f;     // multiplies the color (HDR)
 };
-static_assert(sizeof(MeshInstance) == 36, "MeshInstance is a vertex buffer element");
+static_assert(sizeof(MeshInstance) == 40, "MeshInstance is a vertex buffer element");
 
 // Draws meshes instanced and unlit: each pixel is the texture times the instance color. Shared
 // by the scene's static meshes and the mesh particles.

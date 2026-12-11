@@ -17,6 +17,8 @@ namespace particles {
 //   the rotation is not used then.
 // - Alpha blending depends on draw order, so the particles of an alpha-blended emitter are
 //   drawn back to front.
+// - Translucent sprites fade where they meet the scene (soft fade distance); distortion
+//   sprites write screen offsets into the distortion buffer instead of colors.
 // The emitters of a frame share one dynamic instance buffer; consecutive emitters with the same
 // blend mode and texture are merged into one draw call.
 class SpriteRenderer final : public ParticleTypeRenderer
@@ -53,7 +55,10 @@ private:
         float du = 1.0f;
         float dv = 1.0f;
         float rotation = 0.0f; // radians, counter-clockwise on screen
-        uint32_t color = 0;    // RGBA8
+        uint32_t color = 0;    // RGBA8, sRGB
+        float softFade = 0.0f; // the renderer's soft fade distance, intensity and distortion strength
+        float intensity = 1.0f;
+        float distortion = 0.0f;
     };
 
     struct Batch
@@ -76,9 +81,9 @@ private:
     rhi::BufferHandle m_quadIndices;
     rhi::BufferHandle m_instances;
     rhi::TextureHandle m_defaultTexture;
+    rhi::TextureHandle m_defaultDistortionTexture;
     rhi::ShaderHandle m_vertexShader;
-    rhi::ShaderHandle m_pixelShader;       // blended draws
-    rhi::ShaderHandle m_cutoutPixelShader; // opaque draws
+    std::array<rhi::ShaderHandle, 3> m_pixelShaders{}; // indexed by PixelShaderVariant
     std::array<rhi::PipelineHandle, kBlendModeCount> m_pipelines{}; // indexed by BlendMode
 
     Matrix4x4 m_view;

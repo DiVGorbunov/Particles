@@ -94,10 +94,17 @@ enum class Format : uint8_t
     RGBA32Float,
     RGBA16Float,
     RGBA8Unorm,
+    // RGBA8Unorm whose RGB is sRGB-encoded: sampling returns linear values (alpha is linear).
+    RGBA8UnormSrgb,
 
     D24UnormS8Uint,
     D32Float,
 };
+
+constexpr bool IsDepthFormat(Format format)
+{
+    return format == Format::D24UnormS8Uint || format == Format::D32Float;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Resources

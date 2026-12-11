@@ -9,6 +9,8 @@
 #include <particles/simulation/Modules.h>
 #include <particles/simulation/ParticleSystemAsset.h>
 
+#include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <memory>
 #include <string>
@@ -16,6 +18,69 @@
 using namespace particles;
 
 namespace {
+
+// A distortion map for heat haze (see BlendMode::Distortion): smooth, wavy offsets made of a few
+// interfering sine waves, fading out towards the edge of the inscribed circle. Made in memory,
+// so it is saved into exported systems as raw pixels.
+std::shared_ptr<const Image> CreateHeatHazeImage()
+{
+    constexpr uint32_t kSize = 128;
+    constexpr float kTau = 2.0f * kPi;
+    auto image = std::make_shared<Image>();
+    image->name = "Heat haze (generated)";
+    image->width = kSize;
+    image->height = kSize;
+    image->pixels.resize(kSize * kSize * 4);
+    for (uint32_t y = 0; y < kSize; ++y)
+    {
+        for (uint32_t x = 0; x < kSize; ++x)
+        {
+            const float u = (static_cast<float>(x) + 0.5f) / kSize;
+            const float v = (static_cast<float>(y) + 0.5f) / kSize;
+            const float r = std::sqrt((u * 2.0f - 1.0f) * (u * 2.0f - 1.0f) + (v * 2.0f - 1.0f) * (v * 2.0f - 1.0f));
+            const float edge = std::clamp((1.0f - r) / 0.6f, 0.0f, 1.0f);
+            const float fade = edge * edge * (3.0f - 2.0f * edge);
+            const float dx = 0.6f * std::sin(u * kTau * 3.0f + 1.5f * std::sin(v * kTau * 2.0f)) +
+                             0.4f * std::sin((u + v) * kTau * 5.0f + 1.3f);
+            const float dy = 0.6f * std::sin(v * kTau * 3.0f + 1.5f * std::sin(u * kTau * 2.0f + 0.7f)) +
+                             0.4f * std::sin((u - v) * kTau * 4.0f + 2.1f);
+            uint8_t* pixel = &image->pixels[(y * kSize + x) * 4];
+            pixel[0] = static_cast<uint8_t>(std::lround(128.0f + 127.0f * std::clamp(dx, -1.0f, 1.0f)));
+            pixel[1] = static_cast<uint8_t>(std::lround(128.0f + 127.0f * std::clamp(dy, -1.0f, 1.0f)));
+            pixel[2] = 128;
+            pixel[3] = static_cast<uint8_t>(std::lround(255.0f * fade));
+        }
+    }
+    return image;
+}
+
+// An expanding ring that bends what is behind it (the default distortion sprite) as a blast
+// goes off: one particle per burst, growing fast and fading out.
+void AddShockwave(ParticleSystemAsset& asset, float time, float interval, float size, float strength)
+{
+    EmitterAsset& wave = asset.AddEmitter("Shockwave");
+    wave.maxParticles = 4;
+    wave.simulationSpace = SimulationSpace::World;
+    auto& sprite = wave.SetRenderer<SpriteRendererDesc>();
+    sprite.blendMode = BlendMode::Distortion;
+    sprite.distortionStrength = strength;
+    sprite.softFadeDistance = 0.3f;
+    auto& burst = wave.AddModule<SpawnBurstModule>();
+    burst.time = time;
+    burst.count = 1;
+    burst.interval = interval;
+    auto& center = wave.AddModule<SphereShapeModule>();
+    center.radius = 0.0f;
+    center.speed = 0.0f;
+    wave.AddModule<InitLifetimeModule>().lifetime = 0.7f;
+    wave.AddModule<InitSizeModule>().size = size;
+    wave.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.15f }, { 0.4f, 0.75f }, { 1.0f, 1.0f } };
+    wave.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 0.5f, { 1.0f, 1.0f, 1.0f, 0.6f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+}
 
 // A fountain of round sparks: continuous spawn from a cone, gravity, color and size over life.
 std::shared_ptr<ParticleSystemAsset> CreateSparksAsset()
@@ -26,7 +91,9 @@ std::shared_ptr<ParticleSystemAsset> CreateSparksAsset()
     EmitterAsset& sparks = asset->AddEmitter("Sparks");
     sparks.maxParticles = 2000;
     sparks.simulationSpace = SimulationSpace::World;
-    sparks.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    auto& sparkSprites = sparks.SetRenderer<SpriteRendererDesc>();
+    sparkSprites.blendMode = BlendMode::Additive;
+    sparkSprites.intensity = 3.0f; // brighter than white: the sparks glow (bloom)
 
     sparks.AddModule<SpawnRateModule>().rate = 450.0f;
 
@@ -60,6 +127,7 @@ std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
     auto& streakSprites = streaks.SetRenderer<SpriteRendererDesc>();
     streakSprites.blendMode = BlendMode::Additive;
     streakSprites.alignment = SpriteAlignment::Velocity; // the streaks follow their flight
+    streakSprites.intensity = 4.0f;
 
     streaks.AddModule<SpawnRateModule>().rate = 500.0f;
 
@@ -137,6 +205,7 @@ std::shared_ptr<ParticleSystemAsset> CreateFlipbookAsset()
     auto& burstSprites = bursts.SetRenderer<SpriteRendererDesc>();
     burstSprites.blendMode = BlendMode::Additive; // the texture's black background adds nothing
     burstSprites.texture = LoadImage(QStringLiteral(":/textures/teal_burst_8x8.jpg"));
+    burstSprites.intensity = 2.0f;
 
     SpriteAnimation& animation = burstSprites.animation;
     animation.frameWidth = 128;
@@ -169,6 +238,7 @@ std::shared_ptr<ParticleSystemAsset> CreateSmokeAsset()
     auto& smokeSprites = smoke.SetRenderer<SpriteRendererDesc>();
     smokeSprites.blendMode = BlendMode::AlphaBlend;
     smokeSprites.texture = LoadImage(QStringLiteral(":/textures/smoke_5x5.png"));
+    smokeSprites.softFadeDistance = 0.4f; // no hard edges where the puffs cut into geometry
 
     SpriteAnimation& animation = smokeSprites.animation;
     animation.frameWidth = 256;
@@ -265,6 +335,8 @@ std::shared_ptr<ParticleSystemAsset> CreateExplosionAsset()
     auto& spin = puffs.AddModule<RotationOverLifeModule>();
     spin.speedDegrees = { 20.0f, 60.0f };
     spin.randomDirection = true;
+
+    AddShockwave(*asset, 0.3f, 2.5f, 5.0f, 0.075f);
     return asset;
 }
 
@@ -277,6 +349,8 @@ std::shared_ptr<ParticleSystemAsset> CreateFireballAsset()
     const QString texture = QStringLiteral(":/textures/fireball_5x4.png");
 
     EmitterAsset& blast = AddFlipbookEmitter(*asset, "Blast", texture, 192, BlendMode::Additive, 4);
+    // Additive layers sum past 1 in HDR; keep the core orange instead of letting it burn to white.
+    blast.renderer->intensity = 0.6f;
     auto& blastBurst = blast.AddModule<SpawnBurstModule>();
     blastBurst.time = 1.0f;
     blastBurst.count = 1;
@@ -288,6 +362,7 @@ std::shared_ptr<ParticleSystemAsset> CreateFireballAsset()
     blast.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.7f }, { 0.3f, 1.0f }, { 1.0f, 1.15f } };
 
     EmitterAsset& sparks = AddFlipbookEmitter(*asset, "Fragments", texture, 192, BlendMode::Additive, 16);
+    sparks.renderer->intensity = 0.8f;
     auto& sparkBurst = sparks.AddModule<SpawnBurstModule>();
     sparkBurst.time = 1.05f;
     sparkBurst.count = 4;
@@ -303,12 +378,15 @@ std::shared_ptr<ParticleSystemAsset> CreateFireballAsset()
     auto& spin = sparks.AddModule<RotationOverLifeModule>();
     spin.speedDegrees = { 30.0f, 90.0f };
     spin.randomDirection = true;
+
+    AddShockwave(*asset, 1.0f, 2.0f, 4.0f, 0.065f);
     return asset;
 }
 
 // A campfire: flame tongues from an 8x8 flipbook rising from a small disk, drawn additively
 // (so overlapping tongues are kept faint and orange, or they add up to white) and kept
-// nearly upright.
+// nearly upright, fading where they cut into the stones (soft particles). Embers brighter than
+// white fly up out of it, and heat haze over it bends what is behind (distortion).
 std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
 {
     auto asset = std::make_shared<ParticleSystemAsset>();
@@ -316,6 +394,8 @@ std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
 
     EmitterAsset& flames =
         AddFlipbookEmitter(*asset, "Flames", QStringLiteral(":/textures/flame_8x8.png"), 192, BlendMode::Additive, 64);
+    flames.renderer->intensity = 1.6f;
+    flames.renderer->softFadeDistance = 0.25f;
     flames.AddModule<SpawnRateModule>().rate = 14.0f;
     auto& cone = flames.AddModule<ConeShapeModule>();
     cone.angleDegrees = 8.0f;
@@ -325,14 +405,66 @@ std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
     flames.AddModule<InitSizeModule>().size = { 1.6f, 2.1f };
     flames.AddModule<InitRotationModule>().angleDegrees = { -12.0f, 12.0f };
     auto& color = flames.AddModule<InitColorModule>();
-    color.colorA = { 1.0f, 0.7f, 0.45f, 1.0f };
-    color.colorB = { 1.0f, 0.88f, 0.65f, 1.0f };
+    color.colorA = { 1.0f, 0.55f, 0.25f, 1.0f };
+    color.colorB = { 1.0f, 0.75f, 0.45f, 1.0f };
     flames.AddModule<GravityModule>().acceleration = { 0.0f, 0.8f, 0.0f };
     flames.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.7f }, { 0.3f, 1.0f }, { 1.0f, 0.6f } };
     flames.AddModule<ColorOverLifeModule>().gradient = {
         { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
         { 0.15f, { 1.0f, 1.0f, 1.0f, 0.75f } },
         { 0.7f, { 1.0f, 1.0f, 1.0f, 0.55f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+
+    EmitterAsset& embers = asset->AddEmitter("Embers");
+    embers.maxParticles = 128;
+    embers.simulationSpace = SimulationSpace::World;
+    auto& emberSprites = embers.SetRenderer<SpriteRendererDesc>();
+    emberSprites.blendMode = BlendMode::Additive;
+    emberSprites.intensity = 8.0f;
+    embers.AddModule<SpawnRateModule>().rate = 22.0f;
+    auto& emberCone = embers.AddModule<ConeShapeModule>();
+    emberCone.angleDegrees = 25.0f;
+    emberCone.radius = 0.25f;
+    emberCone.speed = { 0.8f, 1.8f };
+    embers.AddModule<InitLifetimeModule>().lifetime = { 1.2f, 2.4f };
+    embers.AddModule<InitSizeModule>().size = { 0.025f, 0.045f };
+    auto& emberColor = embers.AddModule<InitColorModule>();
+    emberColor.colorA = { 1.0f, 0.55f, 0.15f, 1.0f };
+    emberColor.colorB = { 1.0f, 0.75f, 0.3f, 1.0f };
+    embers.AddModule<GravityModule>().acceleration = { 0.0f, 0.4f, 0.0f };
+    embers.AddModule<DragModule>().drag = 0.6f;
+    embers.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.1f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 0.6f, { 1.0f, 0.6f, 0.4f, 0.8f } },
+        { 1.0f, { 0.8f, 0.2f, 0.1f, 0.0f } },
+    };
+
+    EmitterAsset& haze = asset->AddEmitter("Heat Haze");
+    haze.maxParticles = 32;
+    haze.simulationSpace = SimulationSpace::World;
+    haze.offset = { 0.0f, 0.9f, 0.0f };
+    auto& hazeSprites = haze.SetRenderer<SpriteRendererDesc>();
+    hazeSprites.blendMode = BlendMode::Distortion;
+    hazeSprites.texture = CreateHeatHazeImage();
+    hazeSprites.distortionStrength = 0.03f;
+    hazeSprites.softFadeDistance = 0.3f;
+    haze.AddModule<SpawnRateModule>().rate = 7.0f;
+    auto& hazeCone = haze.AddModule<ConeShapeModule>();
+    hazeCone.angleDegrees = 10.0f;
+    hazeCone.radius = 0.2f;
+    hazeCone.speed = { 0.5f, 0.8f };
+    haze.AddModule<InitLifetimeModule>().lifetime = { 1.8f, 2.4f };
+    haze.AddModule<InitSizeModule>().size = { 1.2f, 1.6f };
+    haze.AddModule<InitRotationModule>();
+    auto& hazeSpin = haze.AddModule<RotationOverLifeModule>();
+    hazeSpin.speedDegrees = { 20.0f, 50.0f };
+    hazeSpin.randomDirection = true;
+    haze.AddModule<SizeOverLifeModule>().curve = { { 0.0f, 0.7f }, { 1.0f, 1.3f } };
+    haze.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.25f, { 1.0f, 1.0f, 1.0f, 1.0f } },
         { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
     };
     return asset;
@@ -349,7 +481,9 @@ void AddTrail(ParticleSystemAsset& asset, const char* name, const Color& color, 
     trail.maxParticles = 256;
     trail.simulationSpace = SimulationSpace::World;
     trail.rotationDegrees = tiltDegrees;
-    trail.SetRenderer<RibbonRendererDesc>().blendMode = BlendMode::Additive;
+    auto& ribbon = trail.SetRenderer<RibbonRendererDesc>();
+    ribbon.blendMode = BlendMode::Additive;
+    ribbon.intensity = 2.5f;
     trail.AddModule<SpawnRateModule>().rate = 60.0f;
     trail.AddModule<OrbitLocationModule>() = orbit;
     trail.AddModule<InitLifetimeModule>().lifetime = lifetime;
@@ -367,7 +501,9 @@ void AddTrail(ParticleSystemAsset& asset, const char* name, const Color& color, 
     head.maxParticles = 32;
     head.simulationSpace = SimulationSpace::World;
     head.rotationDegrees = tiltDegrees;
-    head.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    auto& headSprite = head.SetRenderer<SpriteRendererDesc>();
+    headSprite.blendMode = BlendMode::Additive;
+    headSprite.intensity = 5.0f;
     head.AddModule<SpawnRateModule>().rate = 60.0f;
     head.AddModule<OrbitLocationModule>() = orbit;
     head.AddModule<InitLifetimeModule>().lifetime = 0.12f;
@@ -437,7 +573,10 @@ std::shared_ptr<ParticleSystemAsset> CreateCrystalsAsset(const std::shared_ptr<c
     EmitterAsset& glow = asset->AddEmitter("Glow");
     glow.maxParticles = 32;
     glow.offset = { 0.0f, 0.45f, 0.0f };
-    glow.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    auto& glowSprite = glow.SetRenderer<SpriteRendererDesc>();
+    glowSprite.blendMode = BlendMode::Additive;
+    glowSprite.intensity = 2.5f;
+    glowSprite.softFadeDistance = 0.35f; // no hard lines where the glow cuts through the crystals
     glow.AddModule<SpawnRateModule>().rate = 6.0f;
     glow.AddModule<InitLifetimeModule>().lifetime = { 1.0f, 1.4f };
     glow.AddModule<InitSizeModule>().size = { 1.3f, 1.7f };
@@ -463,7 +602,9 @@ std::shared_ptr<ParticleSystemAsset> CreateCurlNoiseAsset()
     EmitterAsset& motes = asset->AddEmitter("Motes");
     motes.simulationTarget = SimulationTarget::Gpu;
     motes.maxParticles = 65536;
-    motes.SetRenderer<SpriteRendererDesc>().blendMode = BlendMode::Additive;
+    auto& moteSprites = motes.SetRenderer<SpriteRendererDesc>();
+    moteSprites.blendMode = BlendMode::Additive;
+    moteSprites.intensity = 1.5f;
     motes.AddModule<SpawnRateModule>().rate = 50000.0f;
     auto& sphere = motes.AddModule<SphereShapeModule>();
     sphere.radius = 1.0f;
@@ -504,6 +645,7 @@ std::shared_ptr<ParticleSystemAsset> CreateVortexAsset()
     auto& sprite = dust.SetRenderer<SpriteRendererDesc>();
     sprite.blendMode = BlendMode::Additive;
     sprite.alignment = SpriteAlignment::Velocity;
+    sprite.intensity = 2.0f;
     dust.AddModule<SpawnRateModule>().rate = 6000.0f;
     auto& disc = dust.AddModule<ConeShapeModule>();
     disc.angleDegrees = 10.0f;

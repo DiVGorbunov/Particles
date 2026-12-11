@@ -78,7 +78,8 @@ private:
 
     rhi::BufferHandle m_quadVertices;
     rhi::BufferHandle m_quadIndices;
-    rhi::TextureHandle m_defaultTexture; // the soft dot of sprites without a texture
+    rhi::TextureHandle m_defaultTexture;           // the soft dot of sprites without a texture
+    rhi::TextureHandle m_defaultDistortionTexture; // the ring lens of distortion sprites without one
     rhi::TextureHandle m_emptyField;     // bound to vector field slots an emitter does not use
 
     rhi::ShaderHandle m_simulateVertexShader;
@@ -86,8 +87,7 @@ private:
     rhi::ShaderHandle m_spawnVertexShader;
     rhi::ShaderHandle m_spawnPixelShader;
     rhi::ShaderHandle m_drawVertexShader;
-    rhi::ShaderHandle m_drawPixelShader;
-    rhi::ShaderHandle m_drawCutoutPixelShader;
+    std::array<rhi::ShaderHandle, 3> m_drawPixelShaders{}; // indexed by PixelShaderVariant
     rhi::PipelineHandle m_simulatePipeline;
     rhi::PipelineHandle m_spawnPipeline;
     std::array<rhi::PipelineHandle, kBlendModeCount> m_drawPipelines{}; // indexed by BlendMode

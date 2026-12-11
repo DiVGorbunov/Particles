@@ -37,11 +37,13 @@ struct WebGLTexture
     std::string debugName;
 };
 
-// A framebuffer object for one set of color target textures, kept while they live.
+// A framebuffer object for one set of color target textures and a depth texture, kept while
+// they live.
 struct WebGLFramebuffer
 {
     GLuint id = 0;
     std::array<GLuint, kMaxColorTargets> textures{}; // GL texture ids, 0 past the last
+    GLuint depth = 0;                                // 0: none
 };
 
 // Internal format and upload format/type of a texture format; internalFormat 0 = unsupported.
@@ -51,16 +53,22 @@ struct GLTextureFormat
     GLenum format = 0;
     GLenum type = 0;
     bool isFloat = false;
+    GLenum depthAttachment = 0; // depth formats: the framebuffer attachment point
 };
 
 constexpr GLTextureFormat ToGLTextureFormat(Format format)
 {
     switch (format)
     {
-    case Format::RGBA8Unorm:  return { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false };
-    case Format::RGBA16Float: return { GL_RGBA16F, GL_RGBA, GL_FLOAT, true };
-    case Format::RGBA32Float: return { GL_RGBA32F, GL_RGBA, GL_FLOAT, true };
-    default:                  return {};
+    case Format::RGBA8Unorm:     return { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false };
+    case Format::RGBA8UnormSrgb: return { GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, false };
+    case Format::RGBA16Float:    return { GL_RGBA16F, GL_RGBA, GL_FLOAT, true };
+    case Format::RGBA32Float:    return { GL_RGBA32F, GL_RGBA, GL_FLOAT, true };
+    case Format::D24UnormS8Uint:
+        return { GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, false, GL_DEPTH_STENCIL_ATTACHMENT };
+    case Format::D32Float:
+        return { GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, false, GL_DEPTH_ATTACHMENT };
+    default: return {};
     }
 }
 

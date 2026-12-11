@@ -4,10 +4,15 @@ namespace particles {
 
 namespace {
 
-// Options in enum value order.
+// Options in enum value order. Types without distortion offer the first three.
 constexpr ChoiceOption kBlendModeNames[] = { { "Additive", "Additive" },
                                               { "AlphaBlend", "Alpha blend" },
-                                              { "Opaque", "Opaque" } };
+                                              { "Opaque", "Opaque" },
+                                              { "Distortion", "Distortion" } };
+constexpr std::span<const ChoiceOption> kBlendModesWithoutDistortion = std::span(kBlendModeNames).first(3);
+
+constexpr FloatHint kIntensityHint = { 0.0f, 20.0f, 0.05f };
+constexpr FloatHint kSoftFadeHint = { 0.0f, 2.0f, 0.01f };
 constexpr ChoiceOption kAlignmentNames[] = { { "Camera", "Camera" }, { "Velocity", "Velocity" } };
 constexpr ChoiceOption kTimingNames[] = { { "FramesPerSecond", "Frames per second" },
                                           { "OverLifetime", "Over lifetime" } };
@@ -37,6 +42,9 @@ constexpr RendererType Describe()
 void SpriteRendererDesc::Reflect(ParameterVisitor& visitor)
 {
     visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModeNames);
+    visitor.Float({ "intensity", "Intensity (HDR)" }, intensity, kIntensityHint);
+    visitor.Float({ "softFadeDistance", "Soft fade distance" }, softFadeDistance, kSoftFadeHint);
+    visitor.Float({ "distortionStrength", "Distortion strength" }, distortionStrength, { -1.0f, 1.0f, 0.01f });
     visitor.Enum({ "alignment", "Alignment" }, alignment, kAlignmentNames);
     visitor.Texture({ "texture", "Texture" }, texture);
     visitor.UInt({ "frameWidth", "Frame width (px, 0 = all)" }, animation.frameWidth, 0, 8192);
@@ -50,7 +58,9 @@ void SpriteRendererDesc::Reflect(ParameterVisitor& visitor)
 
 void RibbonRendererDesc::Reflect(ParameterVisitor& visitor)
 {
-    visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModeNames);
+    visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModesWithoutDistortion);
+    visitor.Float({ "intensity", "Intensity (HDR)" }, intensity, kIntensityHint);
+    visitor.Float({ "softFadeDistance", "Soft fade distance" }, softFadeDistance, kSoftFadeHint);
     visitor.Texture({ "texture", "Texture" }, texture);
     visitor.Enum({ "textureMode", "Texture along the ribbon" }, textureMode, kTextureModeNames);
     visitor.Float({ "tileLength", "Tile length" }, tileLength, { 0.01f, 20.0f, 0.01f });
@@ -59,7 +69,8 @@ void RibbonRendererDesc::Reflect(ParameterVisitor& visitor)
 
 void MeshRendererDesc::Reflect(ParameterVisitor& visitor)
 {
-    visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModeNames);
+    visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModesWithoutDistortion);
+    visitor.Float({ "intensity", "Intensity (HDR)" }, intensity, kIntensityHint);
     visitor.MeshValue({ "mesh", "Mesh" }, mesh);
     visitor.Texture({ "texture", "Texture" }, texture);
     visitor.Enum({ "alignment", "Alignment" }, alignment, kMeshAlignmentNames);

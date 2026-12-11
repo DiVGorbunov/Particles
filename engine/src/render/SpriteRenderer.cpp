@@ -7,6 +7,7 @@
 #include "particles/simulation/ParticleSystemInstance.h"
 #include "render/FrameConstants.h"
 #include "render/GpuAssetCache.h"
+#include "render/SceneTargets.h"
 #include "render/SpriteCommon.h"
 
 #include <algorithm>
@@ -20,24 +21,31 @@ namespace particles {
 namespace {
 
 // GLSL ES 3.00 for the WebGL2 backend. With DX12 these become HLSL compiled for both backends.
-// After the #version line, the FrameConstants block and the billboard function.
+// After the #version line, the FrameConstants block, the color conversion and the billboard
+// functions.
 constexpr const char* kVertexShaderBody = R"(
 layout(location = 0) in vec2 aCorner;    // quad corner, -0.5..0.5
 layout(location = 1) in vec4 aInstance;  // xyz: world position, w: size
-layout(location = 2) in vec4 aColor;
+layout(location = 2) in vec4 aColor;     // as the editor shows it (sRGB)
 layout(location = 3) in vec4 aVelocity;  // xyz: world velocity (0 = upright), w: stretch (length / width)
 layout(location = 4) in vec4 aFrameRect; // xy: top-left UV of the flipbook frame, zw: its UV size
 layout(location = 5) in float aRotation; // radians, counter-clockwise on screen
+layout(location = 6) in vec3 aParams;    // x: soft fade distance, y: intensity, z: distortion strength
 
 out vec2 vTexCoord;
 out vec4 vColor;
+out vec4 vParams;
+out vec4 vDistortion;
 
 void main()
 {
-    vColor = aColor;
+    vColor = vec4(SrgbToLinear(aColor.rgb) * aParams.y, aColor.a);
+    vParams = vec4(aParams, 0.0);
     // Corner +y is the top of the sprite; texture rows go top to bottom.
     vTexCoord = aFrameRect.xy + vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * aFrameRect.zw;
-    gl_Position = BillboardCorner(aInstance.xyz, aVelocity.xyz, aVelocity.w, aRotation, aInstance.w, aCorner);
+    vec2 axisX;
+    gl_Position = BillboardCorner(aInstance.xyz, aVelocity.xyz, aVelocity.w, aRotation, aInstance.w, aCorner, axisX);
+    vDistortion = DistortionFrame(aInstance.xyz, axisX, aInstance.w, aParams.z);
 }
 )";
 
@@ -87,27 +95,37 @@ bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         .generateMips = true,
         .debugName = "SpriteDefaultTexture",
     });
-    const std::string vertexShader = JoinGlsl({ PARTICLES_GLSL_FRAME_CONSTANTS, kBillboardGlsl, kVertexShaderBody });
+    const std::vector<uint8_t> defaultDistortion = BuildDefaultDistortionSprite();
+    m_defaultDistortionTexture = device.CreateTexture({
+        .width = kDefaultDistortionSize,
+        .height = kDefaultDistortionSize,
+        .format = rhi::Format::RGBA8Unorm,
+        .initialData = defaultDistortion.data(),
+        .generateMips = true,
+        .debugName = "SpriteDefaultDistortionTexture",
+    });
+    const std::string vertexShader =
+        JoinGlsl({ PARTICLES_GLSL_FRAME_CONSTANTS, PARTICLES_GLSL_COLOR, kBillboardGlsl, kVertexShaderBody });
     m_vertexShader = device.CreateShader({
         .stage = rhi::ShaderStage::Vertex,
         .source = vertexShader,
         .debugName = "SpriteVS",
     });
-    const std::string pixelShader = MakePixelShaderSource(kSpritePixelShaderBody, false);
-    m_pixelShader = device.CreateShader({
-        .stage = rhi::ShaderStage::Pixel,
-        .source = pixelShader,
-        .debugName = "SpritePS",
-    });
-    const std::string cutoutPixelShader = MakePixelShaderSource(kSpritePixelShaderBody, true);
-    m_cutoutPixelShader = device.CreateShader({
-        .stage = rhi::ShaderStage::Pixel,
-        .source = cutoutPixelShader,
-        .debugName = "SpriteCutoutPS",
-    });
+    bool shadersCreated = static_cast<bool>(m_vertexShader);
+    for (size_t i = 0; i < m_pixelShaders.size(); ++i)
+    {
+        const auto variant = static_cast<PixelShaderVariant>(i);
+        const std::string pixelShader = MakePixelShaderSource(kSpritePixelShaderBody, variant);
+        m_pixelShaders[i] = device.CreateShader({
+            .stage = rhi::ShaderStage::Pixel,
+            .source = pixelShader,
+            .debugName = "SpritePS",
+        });
+        shadersCreated = shadersCreated && static_cast<bool>(m_pixelShaders[i]);
+    }
 
-    if (!m_quadVertices || !m_quadIndices || !m_defaultTexture || !m_vertexShader || !m_pixelShader ||
-        !m_cutoutPixelShader || !EnsureInstanceCapacity(kInitialInstanceCapacity))
+    if (!m_quadVertices || !m_quadIndices || !m_defaultTexture || !m_defaultDistortionTexture || !shadersCreated ||
+        !EnsureInstanceCapacity(kInitialInstanceCapacity))
     {
         Shutdown();
         return false;
@@ -124,6 +142,7 @@ bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         { .location = 3, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, vx) },
         { .location = 4, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, u0) },
         { .location = 5, .format = rhi::Format::R32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, rotation) },
+        { .location = 6, .format = rhi::Format::RGB32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, softFade) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
         { .name = "FrameConstants", .slot = kFrameConstantsSlot },
@@ -139,17 +158,19 @@ bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
     pipeline.vertexBuffers = vertexBuffers;
     pipeline.vertexAttributes = vertexAttributes;
     pipeline.uniformBuffers = uniformBuffers;
-    pipeline.textures = textures;
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
-    pipeline.colorFormat = device.GetSwapchainColorFormat();
-    pipeline.depthFormat = device.GetSwapchainDepthFormat();
+    pipeline.depthFormat = kSceneDepthFormat;
 
     // One pipeline per blend mode; everything else is shared. Blended sprites test against the
-    // scene depth but never write it; opaque ones are cut out by alpha and write it.
+    // scene depth but never write it, and fade near it; opaque ones are cut out by alpha and
+    // write it.
     for (const BlendMode mode : kBlendModes)
     {
         const std::string name = "Sprites" + std::string(GetBlendModeName(mode));
-        pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
+        const auto pipelineTextures = MakePipelineTextures(textures, mode);
+        pipeline.pixelShader = m_pixelShaders[static_cast<size_t>(GetPixelShaderVariant(mode))];
+        pipeline.textures = pipelineTextures.Get();
+        pipeline.colorFormat = GetSceneTargetFormat(device.GetCaps(), mode);
         pipeline.blend = ToBlendState(mode);
         pipeline.depthStencil = ToDepthState(mode);
         pipeline.debugName = name;
@@ -177,17 +198,20 @@ void SpriteRenderer::Shutdown()
         pipeline = {};
     }
     m_device->Destroy(m_vertexShader);
-    m_device->Destroy(m_pixelShader);
-    m_device->Destroy(m_cutoutPixelShader);
+    for (rhi::ShaderHandle& shader : m_pixelShaders)
+    {
+        m_device->Destroy(shader);
+        shader = {};
+    }
     m_device->Destroy(m_defaultTexture);
+    m_device->Destroy(m_defaultDistortionTexture);
     m_device->Destroy(m_instances);
     m_device->Destroy(m_quadIndices);
     m_device->Destroy(m_quadVertices);
 
     m_vertexShader = {};
-    m_pixelShader = {};
-    m_cutoutPixelShader = {};
     m_defaultTexture = {};
+    m_defaultDistortionTexture = {};
     m_instances = {};
     m_quadIndices = {};
     m_quadVertices = {};
@@ -216,12 +240,14 @@ uint32_t SpriteRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
         return kNoBatch;
     }
 
-    // Sprite texture and its flipbook layout; the default dot is a single frame.
-    rhi::TextureHandle texture = m_assets->GetTexture(renderer->texture);
+    // Sprite texture and its flipbook layout; the default dot (or ring lens) is a single frame.
+    const bool distortion = renderer->blendMode == BlendMode::Distortion;
+    rhi::TextureHandle texture =
+        m_assets->GetTexture(renderer->texture, distortion ? ImageColorSpace::Linear : ImageColorSpace::Srgb);
     const bool textured = static_cast<bool>(texture);
     if (!textured)
     {
-        texture = m_defaultTexture;
+        texture = distortion ? m_defaultDistortionTexture : m_defaultTexture;
     }
     const FrameLayout layout = textured ? GetFrameLayout(renderer->animation, *renderer->texture) : FrameLayout{};
 
@@ -253,6 +279,9 @@ uint32_t SpriteRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
             .dv = layout.frameV,
             .rotation = alignToVelocity ? 0.0f : particles.rotation[i],
             .color = PackRGBA8(particles.color[i]),
+            .softFade = IsOpaque(renderer->blendMode) ? 0.0f : renderer->softFadeDistance,
+            .intensity = renderer->intensity,
+            .distortion = renderer->distortionStrength,
         });
     }
     if (renderer->blendMode == BlendMode::AlphaBlend)

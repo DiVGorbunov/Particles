@@ -18,13 +18,16 @@ struct BufferDesc
     std::string_view debugName;
 };
 
-// A 2D or 3D texture. Formats: RGBA8Unorm, RGBA16Float, RGBA32Float.
+// A 2D or 3D texture. Formats: RGBA8Unorm, RGBA8UnormSrgb, RGBA16Float, RGBA32Float, and for
+// depth render targets D24UnormS8Uint and D32Float.
 // - Sampled textures get their contents at creation and never change.
-// - Render targets (`renderTarget`) are written by render passes (RenderPassDesc::colorTargets)
-//   and read by later passes; float ones need DeviceCaps::floatRenderTargets. Their contents
-//   start undefined: clear them in the first pass that uses them.
+// - Render targets (`renderTarget`) are written by render passes (RenderPassDesc::colorTargets,
+//   RenderPassDesc::depthTarget) or ICommandList::CopyTexture and read by later passes; float
+//   ones need DeviceCaps::floatRenderTargets. Their contents start undefined: clear them in the
+//   first pass that uses them.
 // Shaders that read float textures with texelFetch must still sample them with Filter::Nearest:
-// 32-bit float textures are not filterable everywhere.
+// 32-bit float textures are not filterable everywhere. Depth textures are read the same way
+// (texelFetch, Filter::Nearest): the red channel is the depth, 0..1.
 struct TextureDesc
 {
     TextureDimension dimension = TextureDimension::Texture2D;
@@ -168,16 +171,21 @@ struct PipelineDesc
 };
 
 // A pass renders into the swapchain back buffer and its depth buffer, or into up to
-// kMaxColorTargets render target textures of one size, without depth. Pixel shader output N
-// goes to colorTargets[N].
+// kMaxColorTargets render target textures of one size, with an optional depth render target
+// of the same size. Pixel shader output N goes to colorTargets[N].
 //
 // Texture targets keep the RHI's top-left convention: viewport and scissor row 0 is the
-// texture's first row in memory, the one texelFetch reads at y = 0.
+// texture's first row in memory, the one texelFetch reads at y = 0. A pixel shader that reads
+// a texture of its target's size at its own pixel (texelFetch at the fragment coordinate) gets
+// the texel under it on every backend.
+//
+// A texture cannot be read by a pass that renders into it: copy it first (CopyTexture).
 struct RenderPassDesc
 {
     std::span<const TextureHandle> colorTargets; // empty: the swapchain
     LoadOp colorLoadOp = LoadOp::Clear;          // applies to every color target
-    Color clearColor;
+    Color clearColor{};
+    TextureHandle depthTarget{};        // texture targets only; null: no depth
     LoadOp depthLoadOp = LoadOp::Clear; // ignored without a depth buffer
     float clearDepth = 1.0f;
     std::string_view debugName;

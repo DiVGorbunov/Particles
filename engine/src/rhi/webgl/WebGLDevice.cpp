@@ -270,6 +270,11 @@ TextureHandle WebGLDevice::CreateTexture(const TextureDesc& desc)
         LogError("WebGL2: texture '{}' has an unsupported format", desc.debugName);
         return {};
     }
+    if (IsDepthFormat(desc.format) && !desc.renderTarget)
+    {
+        LogError("WebGL2: depth texture '{}' must be a render target", desc.debugName);
+        return {};
+    }
     if (desc.renderTarget)
     {
         if (is3D || desc.generateMips)
@@ -289,9 +294,9 @@ TextureHandle WebGLDevice::CreateTexture(const TextureDesc& desc)
         LogError("WebGL2: texture '{}' needs initial data", desc.debugName);
         return {};
     }
-    if (desc.generateMips && (is3D || desc.format != Format::RGBA8Unorm))
+    if (desc.generateMips && (is3D || (desc.format != Format::RGBA8Unorm && desc.format != Format::RGBA8UnormSrgb)))
     {
-        LogError("WebGL2: texture '{}': mips are built for 2D RGBA8Unorm textures only", desc.debugName);
+        LogError("WebGL2: texture '{}': mips are built for 2D RGBA8 textures only", desc.debugName);
         return {};
     }
     if (!MakeCurrent())
@@ -347,7 +352,7 @@ void WebGLDevice::Destroy(TextureHandle handle)
     }
     // Framebuffers that render into it go with it.
     std::erase_if(m_framebuffers, [id = texture->id](const WebGLFramebuffer& framebuffer) {
-        if (std::ranges::find(framebuffer.textures, id) == framebuffer.textures.end())
+        if (framebuffer.depth != id && std::ranges::find(framebuffer.textures, id) == framebuffer.textures.end())
         {
             return false;
         }
@@ -357,39 +362,69 @@ void WebGLDevice::Destroy(TextureHandle handle)
     glDeleteTextures(1, &texture->id);
 }
 
-GLuint WebGLDevice::GetFramebuffer(std::span<const TextureHandle> targets, Extent2D& extent)
+GLuint WebGLDevice::GetFramebuffer(std::span<const TextureHandle> colorTargets, TextureHandle depthTarget,
+                                   Extent2D& extent)
 {
-    if (targets.empty() || targets.size() > m_caps.maxColorTargets)
+    if (colorTargets.size() > m_caps.maxColorTargets || (colorTargets.empty() && !depthTarget))
     {
-        LogError("WebGL2: a render pass needs 1 to {} color targets, not {}", m_caps.maxColorTargets, targets.size());
+        LogError("WebGL2: a render pass needs 0 to {} color targets ({}) and a depth target if none",
+                 m_caps.maxColorTargets, colorTargets.size());
         return 0;
     }
-    std::array<GLuint, kMaxColorTargets> ids{};
-    for (size_t i = 0; i < targets.size(); ++i)
-    {
-        const WebGLTexture* texture = m_textures.Get(targets[i]);
-        if (texture == nullptr || !texture->renderTarget)
-        {
-            LogError("WebGL2: render pass color target {} is not a valid render target texture", i);
-            return 0;
-        }
-        const Extent2D size = { texture->width, texture->height };
-        if (i == 0)
+    bool sized = false;
+    const auto checkSize = [&](const WebGLTexture& texture) {
+        const Extent2D size = { texture.width, texture.height };
+        if (!sized)
         {
             extent = size;
+            sized = true;
+            return true;
         }
-        else if (size != extent)
+        if (size != extent)
         {
-            LogError("WebGL2: render pass color targets differ in size ('{}' is {}x{}, the first {}x{})",
-                     texture->debugName, size.width, size.height, extent.width, extent.height);
+            LogError("WebGL2: render pass targets differ in size ('{}' is {}x{}, the first {}x{})", texture.debugName,
+                     size.width, size.height, extent.width, extent.height);
+            return false;
+        }
+        return true;
+    };
+
+    std::array<GLuint, kMaxColorTargets> ids{};
+    for (size_t i = 0; i < colorTargets.size(); ++i)
+    {
+        const WebGLTexture* texture = m_textures.Get(colorTargets[i]);
+        if (texture == nullptr || !texture->renderTarget || IsDepthFormat(texture->format))
+        {
+            LogError("WebGL2: render pass color target {} is not a valid color render target texture", i);
+            return 0;
+        }
+        if (!checkSize(*texture))
+        {
             return 0;
         }
         ids[i] = texture->id;
     }
+    GLuint depthId = 0;
+    GLenum depthAttachment = 0;
+    if (depthTarget)
+    {
+        const WebGLTexture* texture = m_textures.Get(depthTarget);
+        if (texture == nullptr || !texture->renderTarget || !IsDepthFormat(texture->format))
+        {
+            LogError("WebGL2: render pass depth target is not a valid depth render target texture");
+            return 0;
+        }
+        if (!checkSize(*texture))
+        {
+            return 0;
+        }
+        depthId = texture->id;
+        depthAttachment = ToGLTextureFormat(texture->format).depthAttachment;
+    }
 
     for (const WebGLFramebuffer& framebuffer : m_framebuffers)
     {
-        if (framebuffer.textures == ids)
+        if (framebuffer.textures == ids && framebuffer.depth == depthId)
         {
             return framebuffer.id;
         }
@@ -397,21 +432,36 @@ GLuint WebGLDevice::GetFramebuffer(std::span<const TextureHandle> targets, Exten
 
     WebGLFramebuffer framebuffer;
     framebuffer.textures = ids;
+    framebuffer.depth = depthId;
     glGenFramebuffers(1, &framebuffer.id);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.id);
     std::array<GLenum, kMaxColorTargets> drawBuffers{};
-    for (size_t i = 0; i < targets.size(); ++i)
+    for (size_t i = 0; i < colorTargets.size(); ++i)
     {
         const auto attachment = static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i);
         glFramebufferTexture2D(GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D, ids[i], 0);
         drawBuffers[i] = attachment;
     }
-    glDrawBuffers(static_cast<GLsizei>(targets.size()), drawBuffers.data());
+    if (depthId != 0)
+    {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, depthAttachment, GL_TEXTURE_2D, depthId, 0);
+    }
+    if (colorTargets.empty())
+    {
+        const GLenum none = GL_NONE;
+        glDrawBuffers(1, &none);
+        glReadBuffer(GL_NONE);
+    }
+    else
+    {
+        glDrawBuffers(static_cast<GLsizei>(colorTargets.size()), drawBuffers.data());
+    }
     const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (status != GL_FRAMEBUFFER_COMPLETE)
     {
-        LogError("WebGL2: framebuffer of {} color targets is incomplete (status 0x{:X})", targets.size(), status);
+        LogError("WebGL2: framebuffer of {} color targets{} is incomplete (status 0x{:X})", colorTargets.size(),
+                 depthId != 0 ? " and a depth target" : "", status);
         glDeleteFramebuffers(1, &framebuffer.id);
         return 0;
     }

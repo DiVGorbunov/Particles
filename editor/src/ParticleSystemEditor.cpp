@@ -3,6 +3,7 @@
 #include "ImageLoader.h"
 #include "ParameterTable.h"
 
+#include <particles/scene/CameraComponent.h>
 #include <particles/scene/ParticleSystemComponent.h>
 #include <particles/scene/Scene.h>
 #include <particles/scene/SceneObject.h>
@@ -250,6 +251,14 @@ void ParticleSystemEditor::RebuildTree(const Node* select)
         m_tree->clear();
         m_nodes.clear();
 
+        if (m_scene.FindCamera() != nullptr)
+        {
+            const Node cameraNode{ NodeKind::Camera };
+            QTreeWidgetItem* cameraItem = AddItem(nullptr, tr("Camera & post-processing"), cameraNode);
+            cameraItem->setToolTip(0, tr("Exposure, bloom, tonemapping and distortion of the viewport"));
+            remember(cameraItem, cameraNode);
+        }
+
         for (EditableParticleSystem& system : m_systems)
         {
             const Node systemNode{ NodeKind::System, &system };
@@ -402,6 +411,22 @@ void ParticleSystemEditor::OnSelectionChanged()
         m_table->Show([module](ParameterVisitor& visitor) { module->Reflect(visitor); });
         break;
     }
+    case NodeKind::Camera:
+    {
+        CameraComponent* camera = m_scene.FindCamera();
+        if (camera == nullptr)
+        {
+            m_table->Clear();
+            break;
+        }
+        m_propertiesTitle->setText(tr("Camera: the scene is rendered in HDR, then post-processed"));
+        m_table->Show([camera](ParameterVisitor& visitor) {
+            visitor.Float({ "fov", "Field of view (degrees)" }, camera->projection.verticalFovDegrees,
+                          { 10.0f, 120.0f, 1.0f });
+            camera->postProcess.Reflect(visitor);
+        });
+        break;
+    }
     }
 }
 
@@ -451,8 +476,9 @@ void ParticleSystemEditor::UpdateButtons()
     m_addModuleButton->setEnabled(hasEmitter);
     m_removeButton->setEnabled(node && (node->kind == NodeKind::System || node->kind == NodeKind::Emitter ||
                                         node->kind == NodeKind::Module));
-    m_restartButton->setEnabled(node != nullptr);
-    m_exportButton->setEnabled(node != nullptr);
+    const bool hasSystem = node && node->system;
+    m_restartButton->setEnabled(hasSystem);
+    m_exportButton->setEnabled(hasSystem);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -462,7 +488,8 @@ void ParticleSystemEditor::UpdateButtons()
 void ParticleSystemEditor::AddEmitter()
 {
     const Node* node = GetSelectedNode();
-    EditableParticleSystem* system = node ? node->system : (m_systems.empty() ? nullptr : &m_systems.front());
+    EditableParticleSystem* system =
+        node && node->system ? node->system : (m_systems.empty() ? nullptr : &m_systems.front());
     if (!system)
     {
         return;
@@ -541,7 +568,8 @@ void ParticleSystemEditor::ChangeRendererType(EditableParticleSystem* system, Em
 void ParticleSystemEditor::RemoveSelected()
 {
     const Node* selected = GetSelectedNode();
-    if (!selected || selected->kind == NodeKind::Renderer || selected->kind == NodeKind::Stage)
+    if (!selected || selected->kind == NodeKind::Renderer || selected->kind == NodeKind::Stage ||
+        selected->kind == NodeKind::Camera)
     {
         return;
     }
@@ -576,7 +604,7 @@ void ParticleSystemEditor::RemoveSelected()
 
 void ParticleSystemEditor::RestartSelected()
 {
-    if (const Node* node = GetSelectedNode())
+    if (const Node* node = GetSelectedNode(); node && node->system)
     {
         Restart(*node->system);
         Report(tr("Restarted '%1'").arg(ToQString(node->system->name)));
@@ -767,7 +795,7 @@ void ParticleSystemEditor::RemoveSystem(EditableParticleSystem& system)
 void ParticleSystemEditor::ExportSelected()
 {
     const Node* node = GetSelectedNode();
-    if (!node)
+    if (!node || !node->system)
     {
         return;
     }

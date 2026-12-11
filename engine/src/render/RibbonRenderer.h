@@ -48,7 +48,9 @@ private:
         float tz = 0.0f;
         float u = 0.0f;    // texture U along the ribbon
         float side = 0.0f; // -1 or +1: the edge of the strip this vertex is on
-        uint32_t color = 0; // RGBA8
+        float softFade = 0.0f; // the renderer's soft fade distance and intensity
+        float intensity = 1.0f;
+        uint32_t color = 0; // RGBA8, sRGB
     };
 
     // A point of a ribbon's center line, in world space.

@@ -44,14 +44,16 @@ void GpuAssetCache::Shutdown()
     m_device = nullptr;
 }
 
-rhi::TextureHandle GpuAssetCache::GetTexture(const std::shared_ptr<const Image>& image)
+rhi::TextureHandle GpuAssetCache::GetTexture(const std::shared_ptr<const Image>& image, ImageColorSpace colorSpace)
 {
     if (!image || m_device == nullptr)
     {
         return {};
     }
 
-    const auto cached = std::ranges::find(m_textures, image, &CachedTexture::image);
+    const auto cached = std::ranges::find_if(m_textures, [&](const CachedTexture& texture) {
+        return texture.image == image && texture.colorSpace == colorSpace;
+    });
     if (cached != m_textures.end())
     {
         return cached->handle;
@@ -64,7 +66,7 @@ rhi::TextureHandle GpuAssetCache::GetTexture(const std::shared_ptr<const Image>&
         handle = m_device->CreateTexture({
             .width = image->width,
             .height = image->height,
-            .format = rhi::Format::RGBA8Unorm,
+            .format = colorSpace == ImageColorSpace::Srgb ? rhi::Format::RGBA8UnormSrgb : rhi::Format::RGBA8Unorm,
             .initialData = image->pixels.data(),
             .generateMips = true,
             .debugName = image->name,
@@ -75,7 +77,7 @@ rhi::TextureHandle GpuAssetCache::GetTexture(const std::shared_ptr<const Image>&
         LogError("Image '{}' is invalid ({}x{}, {} bytes); drawing the default texture", image->name, image->width,
                  image->height, image->pixels.size());
     }
-    m_textures.push_back({ image, handle });
+    m_textures.push_back({ image, colorSpace, handle });
     return handle;
 }
 

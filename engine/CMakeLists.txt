@@ -72,10 +72,13 @@ add_library(particles_engine STATIC
     src/render/ParticleRenderer.cpp
     src/render/ParticleRenderer.h
     src/render/ParticleTypeRenderer.h
+    src/render/PostProcess.cpp
+    src/render/PostProcess.h
     src/render/Renderer.cpp
     src/render/Renderer.h
     src/render/RibbonRenderer.cpp
     src/render/RibbonRenderer.h
+    src/render/SceneTargets.h
     src/render/SpriteCommon.h
     src/render/SpriteRenderer.cpp
     src/render/SpriteRenderer.h

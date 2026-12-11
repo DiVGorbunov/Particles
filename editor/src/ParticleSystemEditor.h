@@ -50,6 +50,7 @@ private:
         Renderer,
         Stage,
         Module,
+        Camera, // the scene camera's post-processing
     };
 
     // What a tree item stands for. Indexed by the item's Qt::UserRole data.

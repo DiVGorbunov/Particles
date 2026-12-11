@@ -44,7 +44,13 @@ RendererDesc& EmitterAsset::ChangeRendererType(const RendererType& type)
 {
     std::unique_ptr<RendererDesc> changed = type.create();
     changed->blendMode = renderer->blendMode;
+    if (changed->blendMode == BlendMode::Distortion && !changed->SupportsDistortion())
+    {
+        changed->blendMode = BlendMode::Additive;
+    }
     changed->texture = renderer->texture;
+    changed->intensity = renderer->intensity;
+    changed->softFadeDistance = renderer->softFadeDistance;
     renderer = std::move(changed);
     return *renderer;
 }

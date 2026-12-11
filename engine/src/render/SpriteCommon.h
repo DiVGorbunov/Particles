@@ -12,7 +12,7 @@
 #include <vector>
 
 // What the CPU sprite renderer (SpriteRenderer) and the GPU one (GpuParticleRenderer) share:
-// flipbook layout, the default sprite and shader code.
+// flipbook layout, the default sprites and shader code.
 
 namespace particles {
 
@@ -85,13 +85,50 @@ inline std::vector<uint8_t> BuildDefaultSprite()
     return pixels;
 }
 
+inline constexpr uint32_t kDefaultDistortionSize = 64;
+
+// Distortion sprite for emitters without a texture: a ring-shaped lens, like a shock wave. The
+// offset (see BlendMode::Distortion) points away from the center, strongest halfway between the
+// inscribed circle's middle and its edge, zero inside half the radius and at the edge. RGBA8,
+// read linearly (not sRGB), kDefaultDistortionSize square.
+inline std::vector<uint8_t> BuildDefaultDistortionSprite()
+{
+    constexpr float kPi = 3.14159265f;
+    std::vector<uint8_t> pixels(kDefaultDistortionSize * kDefaultDistortionSize * 4);
+    for (uint32_t y = 0; y < kDefaultDistortionSize; ++y)
+    {
+        for (uint32_t x = 0; x < kDefaultDistortionSize; ++x)
+        {
+            // The sprite's own axes: X to the right, Y up (texture rows go down).
+            const float px = ((static_cast<float>(x) + 0.5f) / kDefaultDistortionSize) * 2.0f - 1.0f;
+            const float py = 1.0f - ((static_cast<float>(y) + 0.5f) / kDefaultDistortionSize) * 2.0f;
+            const float r = std::sqrt(px * px + py * py);
+            const float ring = std::sin(kPi * std::clamp((r - 0.5f) / 0.5f, 0.0f, 1.0f));
+            const float dx = r > 1e-4f ? px / r * ring : 0.0f;
+            const float dy = r > 1e-4f ? py / r * ring : 0.0f;
+            uint8_t* pixel = &pixels[(y * kDefaultDistortionSize + x) * 4];
+            // 128 is no offset: the shader maps 0..255 to (v - 128) / 127.
+            pixel[0] = static_cast<uint8_t>(std::lround(128.0f + 127.0f * dx));
+            pixel[1] = static_cast<uint8_t>(std::lround(128.0f + 127.0f * dy));
+            pixel[2] = 128;
+            pixel[3] = 255;
+        }
+    }
+    return pixels;
+}
+
 // GLSL ES 3.00: the clip-space position of one corner of a camera-facing sprite. Needs the
 // FrameConstants block. The quad is expanded in view space, so it always faces the camera; its
 // X axis follows the velocity as seen on the view plane (screen X without one), turned by
 // `rotation` (radians, counter-clockwise), and it is `stretch` times longer along it. Flying
-// towards or away from the camera foreshortens the stretch.
+// towards or away from the camera foreshortens the stretch. `screenAxisX` receives the X axis
+// on screen (a unit vector, Y up).
+//
+// DistortionFrame: what the distortion pixel shader needs (vDistortion): the sprite's X axis on
+// screen and the UV shift of a unit offset, `strength` times the sprite's size at its depth.
 inline constexpr std::string_view kBillboardGlsl = R"(
-vec4 BillboardCorner(vec3 worldPosition, vec3 worldVelocity, float stretch, float rotation, float size, vec2 corner)
+vec4 BillboardCorner(vec3 worldPosition, vec3 worldVelocity, float stretch, float rotation, float size, vec2 corner,
+                     out vec2 screenAxisX)
 {
     vec4 viewPosition = uView * vec4(worldPosition, 1.0);
     vec3 viewVelocity = mat3(uView) * worldVelocity;
@@ -105,33 +142,54 @@ vec4 BillboardCorner(vec3 worldPosition, vec3 worldVelocity, float stretch, floa
     float facing = speed > 1e-6 ? planarSpeed / speed : 0.0;
     float stretched = 1.0 + (stretch - 1.0) * facing;
     viewPosition.xy += (axisX * (corner.x * stretched) + axisY * corner.y) * size;
+    screenAxisX = axisX;
     return uProjection * viewPosition;
+}
+
+vec4 DistortionFrame(vec3 worldPosition, vec2 screenAxisX, float size, float strength)
+{
+    float depth = max(-(uView * vec4(worldPosition, 1.0)).z, 1e-3);
+    vec2 uvPerUnit = 0.5 * vec2(uProjection[0][0], uProjection[1][1]) / depth;
+    return vec4(screenAxisX, uvPerUnit * (size * strength));
 }
 )";
 
-// Body of the sprite pixel shader, after the #version line (see MakePixelShaderSource): the
-// texture times the particle colour, cut out by alpha for opaque draws.
+// Body of the sprite pixel shader (see MakePixelShaderSource): the texture times the particle
+// color (linear, times the intensity), cut out by alpha for opaque draws and faded near the
+// scene for translucent ones (soft particles). The distortion variant writes the screen UV
+// offset the sprite's texture asks for instead.
 inline constexpr std::string_view kSpritePixelShaderBody = R"(
-precision mediump float;
-
 uniform sampler2D uSprite;
 
 in vec2 vTexCoord;
 in vec4 vColor;
+in vec4 vParams; // x: soft fade distance
+#ifdef DISTORTION
+in vec4 vDistortion; // xy: the sprite's X axis on screen, zw: UV shift of a unit offset
+#endif
 
 out vec4 outColor;
 
 void main()
 {
-    vec4 color = texture(uSprite, vTexCoord) * vColor;
+    vec4 texel = texture(uSprite, vTexCoord);
+#ifdef DISTORTION
+    vec2 local = (texel.rg * 255.0 - 128.0) / 127.0 * (texel.a * vColor.a * SoftFade(vParams.x));
+    vec2 axisY = vec2(-vDistortion.y, vDistortion.x);
+    outColor = vec4((vDistortion.xy * local.x + axisY * local.y) * vDistortion.zw, 0.0, 0.0);
+#else
+    vec4 color = texel * vColor;
 #ifdef ALPHA_CUTOUT
     if (color.a < 0.5)
     {
         discard;
     }
     color.a = 1.0;
+#else
+    color.a *= SoftFade(vParams.x);
 #endif
     outColor = color;
+#endif
 }
 )";
 

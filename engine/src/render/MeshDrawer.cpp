@@ -4,6 +4,7 @@
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
 #include "render/FrameConstants.h"
+#include "render/SceneTargets.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -13,12 +14,14 @@ namespace particles {
 namespace {
 
 // GLSL ES 3.00 for the WebGL2 backend. With DX12 these become HLSL compiled for both backends.
-constexpr const char* kVertexShaderSource = "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS R"(
+constexpr const char* kVertexShaderSource =
+    "#version 300 es\n" PARTICLES_GLSL_FRAME_CONSTANTS PARTICLES_GLSL_COLOR R"(
 layout(location = 0) in vec3 aPosition;  // mesh space
 layout(location = 1) in vec2 aTexCoord;
 layout(location = 2) in vec4 aPlacement; // xyz: world position, w: uniform scale
 layout(location = 3) in vec4 aRotation;  // unit quaternion (x, y, z, w): mesh -> world
-layout(location = 4) in vec4 aColor;
+layout(location = 4) in vec4 aColor;     // sRGB
+layout(location = 5) in float aIntensity;
 
 out vec2 vTexCoord;
 out vec4 vColor;
@@ -34,14 +37,13 @@ void main()
     vec3 worldPosition = aPlacement.xyz + Rotate(aRotation, aPosition * aPlacement.w);
     gl_Position = uProjection * (uView * vec4(worldPosition, 1.0));
     vTexCoord = aTexCoord;
-    vColor = aColor;
+    vColor = vec4(SrgbToLinear(aColor.rgb) * aIntensity, aColor.a);
 }
 )";
 
-// After the #version line (see MakePixelShaderSource).
+// See MakePixelShaderSource. Meshes are not faded near the scene (their pipelines do not bind
+// the scene depth).
 constexpr const char* kPixelShaderBody = R"(
-precision mediump float;
-
 uniform sampler2D uAlbedo;
 
 in vec2 vTexCoord;
@@ -129,13 +131,13 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
         .source = kVertexShaderSource,
         .debugName = m_debugName + "VS",
     });
-    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, false);
+    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Translucent);
     m_pixelShader = device.CreateShader({
         .stage = rhi::ShaderStage::Pixel,
         .source = pixelShader,
         .debugName = m_debugName + "PS",
     });
-    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, true);
+    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Opaque);
     m_cutoutPixelShader = device.CreateShader({
         .stage = rhi::ShaderStage::Pixel,
         .source = cutoutPixelShader,
@@ -159,6 +161,7 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
         { .location = 2, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(MeshInstance, position) },
         { .location = 3, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(MeshInstance, rotation) },
         { .location = 4, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 1, .offset = offsetof(MeshInstance, color) },
+        { .location = 5, .format = rhi::Format::R32Float, .bufferSlot = 1, .offset = offsetof(MeshInstance, intensity) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
         { .name = "FrameConstants", .slot = kFrameConstantsSlot },
@@ -178,11 +181,15 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
     // Closed meshes: their back faces are hidden, also when blended.
     pipeline.rasterizer = { .cullMode = rhi::CullMode::Back, .frontFace = rhi::FrontFace::CounterClockwise };
-    pipeline.colorFormat = device.GetSwapchainColorFormat();
-    pipeline.depthFormat = device.GetSwapchainDepthFormat();
+    pipeline.colorFormat = GetSceneColorFormat(device.GetCaps());
+    pipeline.depthFormat = kSceneDepthFormat;
 
     for (const BlendMode mode : kBlendModes)
     {
+        if (mode == BlendMode::Distortion)
+        {
+            continue; // not supported
+        }
         const std::string name = m_debugName + std::string(GetBlendModeName(mode));
         pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
         pipeline.blend = ToBlendState(mode);
@@ -239,7 +246,7 @@ void MeshDrawer::BeginFrame()
 uint32_t MeshDrawer::Add(const std::shared_ptr<const Mesh>& mesh, const std::shared_ptr<const Image>& texture,
                          BlendMode blendMode, std::span<const MeshInstance> instances, bool canExtendLastBatch)
 {
-    if (instances.empty() || m_device == nullptr)
+    if (instances.empty() || m_device == nullptr || blendMode == BlendMode::Distortion)
     {
         return kNoBatch;
     }

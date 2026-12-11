@@ -22,6 +22,7 @@ public:
 
     void BeginRenderPass(const RenderPassDesc& desc) override;
     void EndRenderPass() override;
+    void CopyTexture(TextureHandle source, TextureHandle destination) override;
 
     void SetPipeline(PipelineHandle pipeline) override;
     void SetViewport(const Viewport& viewport) override;

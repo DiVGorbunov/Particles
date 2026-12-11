@@ -1,6 +1,7 @@
 #include "particles/scene/CameraComponent.h"
 
 #include "particles/scene/SceneObject.h"
+#include "particles/simulation/Parameters.h"
 
 #include <algorithm>
 
@@ -12,7 +13,25 @@ constexpr float kMinFovDegrees = 1.0f;
 constexpr float kMaxFovDegrees = 179.0f;
 constexpr float kMinNearPlane = 1e-4f;
 
+constexpr ChoiceOption kTonemapperNames[] = { { "None", "None (clamp)" },
+                                              { "Aces", "ACES filmic" },
+                                              { "AgX", "AgX" },
+                                              { "Neutral", "Khronos PBR Neutral" } };
+
 } // namespace
+
+void PostProcessSettings::Reflect(ParameterVisitor& visitor)
+{
+    visitor.Float({ "exposure", "Exposure (stops)" }, exposure, { -5.0f, 5.0f, 0.1f });
+    visitor.Enum({ "tonemapper", "Tonemapper" }, tonemapper, kTonemapperNames);
+    visitor.Bool({ "bloom", "Bloom" }, bloom);
+    visitor.Float({ "bloomIntensity", "Bloom intensity" }, bloomIntensity, { 0.0f, 4.0f, 0.05f });
+    visitor.Float({ "bloomThreshold", "Bloom threshold" }, bloomThreshold, { 0.0f, 10.0f, 0.05f });
+    visitor.Float({ "bloomSoftKnee", "Bloom soft knee" }, bloomSoftKnee, { 0.0f, 1.0f, 0.05f });
+    visitor.Float({ "bloomScatter", "Bloom scatter" }, bloomScatter, { 0.0f, 1.0f, 0.05f });
+    visitor.Bool({ "distortion", "Distortion" }, distortion);
+    visitor.Float({ "vignette", "Vignette" }, vignette, { 0.0f, 1.0f, 0.05f });
+}
 
 Matrix4x4 CameraProjection::GetMatrix(float aspectRatio, ClipDepthRange depthRange) const
 {
