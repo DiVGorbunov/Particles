@@ -16,6 +16,8 @@ struct MeshVertex
     // Texture coordinates: u to the right, v down from the image's top row (as Image stores it).
     float u = 0.0f;
     float v = 0.0f;
+    // Unit length, pointing out of the front face; the same space as the position.
+    Float3 normal = { 0.0f, 1.0f, 0.0f };
 };
 
 // Triangle mesh in CPU memory, ready to draw: an indexed triangle list with counter-clockwise

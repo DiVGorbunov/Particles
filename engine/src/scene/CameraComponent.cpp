@@ -31,6 +31,7 @@ void PostProcessSettings::Reflect(ParameterVisitor& visitor)
     visitor.Float({ "bloomScatter", "Bloom scatter" }, bloomScatter, { 0.0f, 1.0f, 0.05f });
     visitor.Bool({ "distortion", "Distortion" }, distortion);
     visitor.Float({ "vignette", "Vignette" }, vignette, { 0.0f, 1.0f, 0.05f });
+    visitor.Bool({ "orderIndependentTransparency", "Order-independent transparency" }, orderIndependentTransparency);
 }
 
 Matrix4x4 CameraProjection::GetMatrix(float aspectRatio, ClipDepthRange depthRange) const

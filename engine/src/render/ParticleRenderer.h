@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,15 @@ namespace particles {
 class EmitterInstance;
 class GpuAssetCache;
 class GpuParticleRenderer;
+class LightModule;
+
+// A point light carried by a particle (Light module), in world space.
+struct ParticleLight
+{
+    Float3 position;
+    float radius = 0.0f;
+    Float3 color; // linear, times the intensity
+};
 
 namespace rhi {
 class ICommandList;
@@ -30,6 +40,14 @@ class IDevice;
 //
 // Emitters simulated on the GPU all go to GpuParticleRenderer, which draws them as sprites and
 // runs their simulation in passes of its own before the main pass (Simulate).
+//
+// Besides those phases, batches are drawn in the passes of render/Lighting.h and OIT:
+// - with order-independent transparency, alpha-blended batches of types that support it go to
+//   the OIT pass instead of the translucent one (their order no longer matters);
+// - opaque batches of types that support it go into the sun's shadow map;
+// - lit alpha-blended batches go into the particle shadows (density from the sun).
+// Emitters with a Light module also give point lights: the CPU ones are collected here (the
+// strongest first), the GPU ones written into a texture by GpuParticleRenderer.
 class ParticleRenderer
 {
 public:
@@ -44,18 +62,34 @@ public:
     void Shutdown();
 
     // Per frame: BeginFrame, Submit every emitter, Simulate (outside any render pass); then
-    // Upload, DrawOpaque and (after the rest of the opaque scene) DrawTranslucent into the scene
-    // targets, and DrawDistortion into the distortion buffer. `view` is the frame's world -> view
-    // matrix; `systemToWorld` is the world matrix of the particle system's scene object.
-    void BeginFrame(const Matrix4x4& view);
+    // Upload, the shadow passes (DrawShadowDepth, DrawShadowDensity, with the sun's frame
+    // constants), DrawOpaque and (after the rest of the opaque scene) DrawTranslucent into the
+    // scene targets, DrawOit into the OIT targets and DrawDistortion into the distortion buffer.
+    // `view` is the frame's world -> view matrix; `systemToWorld` is the world matrix of the
+    // particle system's scene object. `orderIndependent`: alpha-blended batches go to DrawOit;
+    // `collectLights`: Light modules give lights.
+    void BeginFrame(const Matrix4x4& view, bool orderIndependent, bool collectLights);
     void Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld);
-    // The render passes that move GPU particles.
+    // The render passes that move GPU particles (and write their lights); also completes the
+    // frame's CPU lights. After every Submit.
     void Simulate(rhi::ICommandList& commands);
     void Upload();
+    void DrawShadowDepth(rhi::ICommandList& commands, rhi::BufferHandle shadowConstants);
+    void DrawShadowDensity(rhi::ICommandList& commands, rhi::BufferHandle shadowConstants);
     void DrawOpaque(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
     void DrawTranslucent(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
+    void DrawOit(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
     void DrawDistortion(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
+    bool HasShadowDepth() const { return !m_shadowDepthDraws.empty(); }
+    bool HasShadowDensity() const { return !m_shadowDensityDraws.empty(); }
+    bool HasOit() const { return !m_oitDraws.empty(); }
     bool HasDistortion() const { return !m_distortionDraws.empty(); }
+
+    // The CPU particle lights of the frame, strongest first, at most kMaxCpuParticleLights.
+    std::span<const ParticleLight> GetLights() const { return m_lights; }
+    // The GPU particle lights (null without GPU particles) and how many columns are used.
+    rhi::TextureHandle GetGpuLightTexture() const;
+    uint32_t GetGpuLightCount() const;
 
     uint32_t GetParticleCount() const;
     // Draws and GPU simulation passes.
@@ -69,8 +103,12 @@ private:
         uint32_t batch = 0;
     };
 
+    // Appends a draw unless it is the last one already (a batch extended by the emitter).
+    static void AddDraw(std::vector<DrawItem>& draws, ParticleTypeRenderer* renderer, uint32_t batch);
     ParticleTypeRenderer* FindTypeRenderer(std::string_view typeId) const;
-    void DrawList(const std::vector<DrawItem>& draws, rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
+    void DrawList(const std::vector<DrawItem>& draws, rhi::ICommandList& commands, rhi::BufferHandle frameConstants,
+                  ParticlePass pass);
+    void CollectLights(const EmitterInstance& emitter, const LightModule& light, const Matrix4x4& systemToWorld);
 
     rhi::IDevice* m_device = nullptr;
     std::vector<std::unique_ptr<ParticleTypeRenderer>> m_typeRenderers;
@@ -78,6 +116,12 @@ private:
     std::vector<DrawItem> m_opaqueDraws;
     std::vector<DrawItem> m_translucentDraws;
     std::vector<DrawItem> m_distortionDraws;
+    std::vector<DrawItem> m_oitDraws;
+    std::vector<DrawItem> m_shadowDepthDraws;
+    std::vector<DrawItem> m_shadowDensityDraws;
+    std::vector<ParticleLight> m_lights;
+    bool m_orderIndependent = false;
+    bool m_collectLights = false;
     std::vector<std::string> m_reportedTypes; // types without a type renderer, reported once
 };
 

@@ -8,11 +8,13 @@
 #include "particles/simulation/ParticleSystemInstance.h"
 #include "render/FrameConstants.h"
 #include "render/GpuAssetCache.h"
+#include "render/Lighting.h"
 #include "render/SceneTargets.h"
 #include "render/SpriteCommon.h"
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <initializer_list>
 #include <span>
@@ -42,8 +44,10 @@ struct GpuEmitterConstants
     float sizeLut[32];                         // size multiplier over life
     float spinLut[32];                         // spin multiplier over life
     float colorLut[32][4];                     // color multiplier over life
+    float light[4];      // Light module: x: first light, y: lights, z: slots per light, w: radius per size
+    float lightColor[4]; // rgb: linear color times intensity, w: times the particle color
 };
-static_assert(sizeof(GpuEmitterConstants) == 1648, "must match the std140 layout of GpuEmitterConstants");
+static_assert(sizeof(GpuEmitterConstants) == 1680, "must match the std140 layout of GpuEmitterConstants");
 
 constexpr uint32_t kLutSize = 32;
 constexpr uint32_t kMaxStateWidth = 256;
@@ -77,6 +81,8 @@ layout(std140) uniform GpuEmitterConstants
     vec4 uSizeLut[8];
     vec4 uSpinLut[8];
     vec4 uColorLut[32];
+    vec4 uLight;
+    vec4 uLightColor;
 };
 
 float Component(vec4 v, int i)
@@ -270,6 +276,8 @@ out vec2 vTexCoord;
 out vec4 vColor;
 out vec4 vParams;     // x: soft fade distance
 out vec4 vDistortion; // see DistortionFrame
+out vec3 vWorldPosition;
+out vec3 vWorldNormal;
 
 // Same as GetFrameIndex in SpriteCommon.h.
 int FrameIndex(float age, float lifetime)
@@ -305,6 +313,8 @@ void main()
         vColor = vec4(0.0);
         vParams = vec4(0.0);
         vDistortion = vec4(0.0);
+        vWorldPosition = vec3(0.0);
+        vWorldNormal = vec3(0.0, 0.0, 1.0);
         return;
     }
     vec4 velocity = texelFetch(uVelocities, texel, 0);
@@ -332,9 +342,67 @@ void main()
     // Corner +y is the top of the sprite; texture rows go top to bottom.
     vTexCoord = frameOrigin + vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * uFlipbook0.zw;
 
-    vec2 axisX;
-    gl_Position = BillboardCorner(worldPosition, worldVelocity, stretch, rotation, size * uDraw.x, aCorner, axisX);
-    vDistortion = DistortionFrame(worldPosition, axisX, size * uDraw.x, uDraw.w);
+    Billboard billboard = MakeBillboard(worldPosition, worldVelocity, stretch, rotation, size * uDraw.x, aCorner);
+    gl_Position = billboard.clipPosition;
+    vWorldPosition = billboard.worldPosition;
+    vWorldNormal = billboard.worldNormal;
+    vDistortion = DistortionFrame(worldPosition, billboard.screenAxisX, size * uDraw.x, uDraw.w);
+}
+)";
+
+// Light module: two points per light, into the light texture (kMaxGpuParticleLights x 2, see
+// render/Lighting.h): row 0 the position and radius, row 1 the color. Light k of an emitter is
+// its slot k * slotsPerLight; a free slot writes radius 0 (no light).
+constexpr std::string_view kLightVertexShaderBody = R"(
+uniform sampler2D uPositions;
+uniform sampler2D uAttributes;
+uniform sampler2D uColors;
+
+flat out vec4 vValue;
+
+void main()
+{
+    int light = gl_VertexID >> 1;
+    int row = gl_VertexID & 1;
+    ivec2 texel = SlotTexel(int(float(light) * uLight.z));
+    vec4 position = texelFetch(uPositions, texel, 0);
+    vec4 attributes = texelFetch(uAttributes, texel, 0);
+    float age = position.w;
+    float lifetime = attributes.x;
+    vec4 value = vec4(0.0);
+    if (age < lifetime)
+    {
+        float t = age / lifetime;
+        if (row == 0)
+        {
+            vec3 worldPosition = (uEmitterToWorld * vec4(position.xyz, 1.0)).xyz;
+            value = vec4(worldPosition, attributes.y * SampleSizeLut(t) * uDraw.x * uLight.w);
+        }
+        else
+        {
+            vec4 color = uLightColor.w > 0.5 ? texelFetch(uColors, texel, 0) * SampleColorLut(t) : vec4(1.0);
+            value = vec4(SrgbToLinear(color.rgb) * color.a * uLightColor.rgb, 0.0);
+        }
+    }
+    vValue = value;
+
+    // Texture row 0 is the bottom of clip space in GL.
+    vec2 target = vec2(uLight.x + float(light), float(row)) + 0.5;
+    gl_Position = vec4(target / vec2(32.0, 2.0) * 2.0 - 1.0, 0.0, 1.0); // kMaxGpuParticleLights x 2
+    gl_PointSize = 1.0;
+}
+)";
+
+static_assert(kMaxGpuParticleLights == 32, "the light vertex shader places lights in a texture 32 wide");
+
+constexpr std::string_view kLightPixelShaderBody = R"(
+flat in vec4 vValue;
+
+out vec4 outValue;
+
+void main()
+{
+    outValue = vValue;
 }
 )";
 
@@ -391,6 +459,7 @@ struct GpuParticleRenderer::Storage
     // This frame.
     bool submitted = false;
     uint32_t batch = kNoBatch;
+    uint32_t lightCount = 0; // lights in the light texture
     const GpuEmitterState* state = nullptr; // the emitter outlives the frame
     GpuEmitterConstants constants{};
     std::array<rhi::TextureHandle, kMaxGpuVectorFields> fields{};
@@ -477,16 +546,37 @@ bool GpuParticleRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
                                                  kConstantsGlsl, kBillboardGlsl, kDrawVertexShaderBody }),
                                       "GpuSpriteVS");
     bool drawShadersCreated = true;
-    for (size_t i = 0; i < m_drawPixelShaders.size(); ++i)
+    for (size_t i = 0; i < kPixelShaderVariantCount; ++i)
     {
-        m_drawPixelShaders[i] = createShader(
-            rhi::ShaderStage::Pixel, MakePixelShaderSource(kSpritePixelShaderBody, static_cast<PixelShaderVariant>(i)),
-            "GpuSpritePS");
-        drawShadersCreated = drawShadersCreated && static_cast<bool>(m_drawPixelShaders[i]);
+        const auto variant = static_cast<PixelShaderVariant>(i);
+        for (const bool lit : { false, true })
+        {
+            if (lit && !CanBeLit(variant))
+            {
+                continue;
+            }
+            m_drawPixelShaders[i][lit] =
+                createShader(rhi::ShaderStage::Pixel, MakePixelShaderSource(kSpritePixelShaderBody, variant, lit),
+                             lit ? "GpuSpriteLitPS" : "GpuSpritePS");
+            drawShadersCreated = drawShadersCreated && static_cast<bool>(m_drawPixelShaders[i][lit]);
+        }
     }
+    m_lightVertexShader = createShader(rhi::ShaderStage::Vertex,
+                                       JoinGlsl({ kHighPrecision, PARTICLES_GLSL_COLOR, kConstantsGlsl,
+                                                  kLightVertexShaderBody }),
+                                       "GpuLightVS");
+    m_lightPixelShader =
+        createShader(rhi::ShaderStage::Pixel, JoinGlsl({ kHighPrecision, kLightPixelShaderBody }), "GpuLightPS");
+    m_lightTexture = device.CreateTexture({
+        .width = kMaxGpuParticleLights,
+        .height = 2,
+        .format = rhi::Format::RGBA32Float,
+        .renderTarget = true,
+        .debugName = "GpuParticleLights",
+    });
     if (!m_quadVertices || !m_quadIndices || !m_defaultTexture || !m_defaultDistortionTexture || !m_emptyField ||
         !m_simulateVertexShader || !m_simulatePixelShader || !m_spawnVertexShader || !m_spawnPixelShader ||
-        !m_drawVertexShader || !drawShadersCreated)
+        !m_drawVertexShader || !drawShadersCreated || !m_lightVertexShader || !m_lightPixelShader || !m_lightTexture)
     {
         Shutdown();
         return false;
@@ -546,7 +636,27 @@ bool GpuParticleRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         m_spawnPipeline = device.CreatePipeline(pipeline);
     }
 
-    // Draw: like SpriteRenderer, one pipeline per blend mode.
+    // Lights: points into the light texture.
+    {
+        constexpr rhi::TextureBinding textures[] = {
+            { .name = "uPositions", .slot = kPositionsSlot, .sampler = kStateSampler },
+            { .name = "uAttributes", .slot = kAttributesSlot, .sampler = kStateSampler },
+            { .name = "uColors", .slot = kColorsSlot, .sampler = kStateSampler },
+        };
+        rhi::PipelineDesc pipeline;
+        pipeline.vertexShader = m_lightVertexShader;
+        pipeline.pixelShader = m_lightPixelShader;
+        pipeline.uniformBuffers = emitterConstants;
+        pipeline.textures = textures;
+        pipeline.topology = rhi::PrimitiveTopology::PointList;
+        pipeline.colorFormat = rhi::Format::RGBA32Float;
+        pipeline.debugName = "GpuParticleLights";
+        m_lightPipeline = device.CreatePipeline(pipeline);
+    }
+
+    // Draw: like SpriteRenderer, one pipeline per blend mode and lighting, OIT and particle
+    // shadows.
+    bool drawPipelinesCreated = true;
     {
         constexpr rhi::VertexBufferLayout vertexBuffers[] = {
             { .slot = 0, .stride = 2 * sizeof(float), .stepRate = rhi::VertexStepRate::PerVertex },
@@ -570,24 +680,45 @@ bool GpuParticleRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         pipeline.vertexShader = m_drawVertexShader;
         pipeline.vertexBuffers = vertexBuffers;
         pipeline.vertexAttributes = vertexAttributes;
-        pipeline.uniformBuffers = uniformBuffers;
+        const auto create = [&](PixelShaderVariant variant, bool lit, const std::string& name) {
+            const auto pipelineTextures = MakePipelineTextures(textures, variant, lit);
+            const auto pipelineBuffers = MakePipelineUniformBuffers(uniformBuffers, variant, lit);
+            pipeline.pixelShader = m_drawPixelShaders[static_cast<size_t>(variant)][lit && CanBeLit(variant)];
+            pipeline.textures = pipelineTextures.Get();
+            pipeline.uniformBuffers = pipelineBuffers.Get();
+            pipeline.debugName = name;
+            const rhi::PipelineHandle handle = device.CreatePipeline(pipeline);
+            drawPipelinesCreated = drawPipelinesCreated && static_cast<bool>(handle);
+            return handle;
+        };
         pipeline.depthFormat = kSceneDepthFormat;
         for (const BlendMode mode : kBlendModes)
         {
-            const std::string name = "GpuSprites" + std::string(GetBlendModeName(mode));
-            const auto pipelineTextures = MakePipelineTextures(textures, mode);
-            pipeline.pixelShader = m_drawPixelShaders[static_cast<size_t>(GetPixelShaderVariant(mode))];
-            pipeline.textures = pipelineTextures.Get();
             pipeline.colorFormat = GetSceneTargetFormat(device.GetCaps(), mode);
             pipeline.blend = ToBlendState(mode);
             pipeline.depthStencil = ToDepthState(mode);
-            pipeline.debugName = name;
-            m_drawPipelines[static_cast<size_t>(mode)] = device.CreatePipeline(pipeline);
+            for (const bool lit : { false, true })
+            {
+                m_drawPipelines[static_cast<size_t>(mode)][lit] =
+                    create(GetPixelShaderVariant(mode), lit && mode != BlendMode::Distortion,
+                           std::string(lit ? "GpuSpritesLit" : "GpuSprites") + std::string(GetBlendModeName(mode)));
+            }
         }
+        pipeline.colorFormat = kOitFormat;
+        pipeline.blend = kOitBlendState;
+        pipeline.depthStencil = ToDepthState(BlendMode::AlphaBlend);
+        for (const bool lit : { false, true })
+        {
+            m_oitPipelines[lit] = create(PixelShaderVariant::Oit, lit, lit ? "GpuSpritesLitOit" : "GpuSpritesOit");
+        }
+        pipeline.colorFormat = kShadowDensityFormat;
+        pipeline.depthFormat = rhi::Format::Unknown;
+        pipeline.blend = kShadowDensityBlendState;
+        pipeline.depthStencil = {};
+        m_densityPipeline = create(PixelShaderVariant::ShadowDensity, false, "GpuSpritesShadowDensity");
     }
 
-    if (!m_simulatePipeline || !m_spawnPipeline ||
-        std::ranges::any_of(m_drawPipelines, [](rhi::PipelineHandle pipeline) { return !pipeline; }))
+    if (!m_simulatePipeline || !m_spawnPipeline || !m_lightPipeline || !drawPipelinesCreated)
     {
         Shutdown();
         return false;
@@ -608,27 +739,42 @@ void GpuParticleRenderer::Shutdown()
     m_storages.clear();
     m_batches.clear();
 
-    for (rhi::PipelineHandle& pipeline : m_drawPipelines)
+    for (auto& pipelines : m_drawPipelines)
     {
-        m_device->Destroy(pipeline);
-        pipeline = {};
+        for (rhi::PipelineHandle& pipeline : pipelines)
+        {
+            m_device->Destroy(pipeline);
+            pipeline = {};
+        }
     }
-    m_device->Destroy(m_simulatePipeline);
-    m_device->Destroy(m_spawnPipeline);
+    for (rhi::PipelineHandle* pipeline : { &m_oitPipelines[0], &m_oitPipelines[1], &m_densityPipeline,
+                                           &m_lightPipeline, &m_simulatePipeline, &m_spawnPipeline })
+    {
+        m_device->Destroy(*pipeline);
+        *pipeline = {};
+    }
+    for (auto& shaders : m_drawPixelShaders)
+    {
+        for (rhi::ShaderHandle& shader : shaders)
+        {
+            m_device->Destroy(shader);
+            shader = {};
+        }
+    }
     for (rhi::ShaderHandle* shader : { &m_simulateVertexShader, &m_simulatePixelShader, &m_spawnVertexShader,
-                                       &m_spawnPixelShader, &m_drawVertexShader, &m_drawPixelShaders[0],
-                                       &m_drawPixelShaders[1], &m_drawPixelShaders[2] })
+                                       &m_spawnPixelShader, &m_drawVertexShader, &m_lightVertexShader,
+                                       &m_lightPixelShader })
     {
         m_device->Destroy(*shader);
         *shader = {};
     }
+    m_device->Destroy(m_lightTexture);
+    m_lightTexture = {};
     m_device->Destroy(m_defaultTexture);
     m_device->Destroy(m_defaultDistortionTexture);
     m_device->Destroy(m_emptyField);
     m_device->Destroy(m_quadIndices);
     m_device->Destroy(m_quadVertices);
-    m_simulatePipeline = {};
-    m_spawnPipeline = {};
     m_defaultTexture = {};
     m_defaultDistortionTexture = {};
     m_emptyField = {};
@@ -643,10 +789,12 @@ void GpuParticleRenderer::BeginFrame(const Matrix4x4& /*view*/)
     m_batches.clear();
     m_particleCount = 0;
     m_passCount = 0;
+    m_lightCount = 0;
     for (const auto& storage : m_storages)
     {
         storage->submitted = false;
         storage->batch = kNoBatch;
+        storage->lightCount = 0;
         storage->state = nullptr;
     }
 }
@@ -695,6 +843,22 @@ uint32_t GpuParticleRenderer::Submit(const EmitterInstance& emitter, const Matri
 
     FillConstants(*storage, emitter, systemToWorld);
 
+    // Light module: a share of the light texture, while it has room. Free slots give no light.
+    storage->lightCount = 0;
+    const std::optional<GpuParticleLight>& light = state->simulation.light;
+    if (light && light->maxLights > 0 && state->usedSlots > 0 && m_lightCount < kMaxGpuParticleLights)
+    {
+        const uint32_t count = std::min({ light->maxLights, state->usedSlots, kMaxGpuParticleLights - m_lightCount });
+        Set4(storage->constants.light, static_cast<float>(m_lightCount), static_cast<float>(count),
+             static_cast<float>(state->usedSlots) / static_cast<float>(count), light->radiusScale);
+        // As SrgbToLinear in the shaders.
+        const auto linear = [&](float value) { return std::pow(std::max(value, 0.0f), 2.2f) * light->intensity; };
+        Set4(storage->constants.lightColor, linear(light->color.r), linear(light->color.g), linear(light->color.b),
+             Flag(light->useParticleColor));
+        storage->lightCount = count;
+        m_lightCount += count;
+    }
+
     // The storage is kept (and simulated) while nothing is alive, e.g. between bursts.
     if (state->aliveCount == 0)
     {
@@ -707,7 +871,7 @@ uint32_t GpuParticleRenderer::Submit(const EmitterInstance& emitter, const Matri
     {
         texture = distortion ? m_defaultDistortionTexture : m_defaultTexture;
     }
-    m_batches.push_back({ storage, asset.renderer->blendMode, texture });
+    m_batches.push_back({ storage, asset.renderer->blendMode, asset.renderer->lit && !distortion, texture });
     storage->batch = static_cast<uint32_t>(m_batches.size() - 1);
     return storage->batch;
 }
@@ -800,9 +964,33 @@ void GpuParticleRenderer::Simulate(rhi::ICommandList& commands)
         }
         storage.current = next;
     }
+
+    // The lights of this frame's particles, read by lit pixel shaders.
+    if (m_lightCount > 0)
+    {
+        const rhi::TextureHandle lights[] = { m_lightTexture };
+        commands.BeginRenderPass({ .colorTargets = lights, .colorLoadOp = rhi::LoadOp::Clear, .clearColor = kClear,
+                                   .debugName = "GpuParticleLights" });
+        for (const auto& storage : m_storages)
+        {
+            if (storage->lightCount == 0)
+            {
+                continue;
+            }
+            commands.SetPipeline(m_lightPipeline);
+            commands.SetUniformBuffer(kConstantsSlot, storage->constantsBuffer, 0, sizeof(GpuEmitterConstants));
+            commands.SetTexture(kPositionsSlot, storage->positions[storage->current]);
+            commands.SetTexture(kAttributesSlot, storage->attributes);
+            commands.SetTexture(kColorsSlot, storage->colors);
+            commands.Draw(storage->lightCount * 2);
+        }
+        commands.EndRenderPass();
+        ++m_passCount;
+    }
 }
 
-void GpuParticleRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex)
+void GpuParticleRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants,
+                                    uint32_t batchIndex, ParticlePass pass)
 {
     if (batchIndex >= m_batches.size())
     {
@@ -810,7 +998,19 @@ void GpuParticleRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHand
     }
     const Batch& batch = m_batches[batchIndex];
     const Storage& storage = *batch.storage;
-    commands.SetPipeline(m_drawPipelines[static_cast<size_t>(batch.blendMode)]);
+    rhi::PipelineHandle pipeline;
+    switch (pass)
+    {
+    case ParticlePass::Scene:         pipeline = m_drawPipelines[static_cast<size_t>(batch.blendMode)][batch.lit]; break;
+    case ParticlePass::Oit:           pipeline = m_oitPipelines[batch.lit]; break;
+    case ParticlePass::ShadowDensity: pipeline = m_densityPipeline; break;
+    case ParticlePass::ShadowDepth:   break;
+    }
+    if (!pipeline)
+    {
+        return;
+    }
+    commands.SetPipeline(pipeline);
     commands.SetUniformBuffer(kFrameConstantsSlot, frameConstants, 0, sizeof(FrameConstants));
     commands.SetUniformBuffer(kConstantsSlot, storage.constantsBuffer, 0, sizeof(GpuEmitterConstants));
     commands.SetTexture(kPositionsSlot, storage.positions[storage.current]);

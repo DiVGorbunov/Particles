@@ -54,6 +54,116 @@ std::shared_ptr<const Image> CreateHeatHazeImage()
     return image;
 }
 
+// The ground's texture: square stone slabs, four by four (the texture spans 4 units, so a slab
+// is one unit, like the grid's major cells), each a slightly different tone, with grainy noise
+// and dark joints between them. sRGB, made in memory.
+constexpr float kGroundTextureSize = 4.0f;
+
+std::shared_ptr<const Image> CreateGroundImage()
+{
+    constexpr uint32_t kSize = 1024;
+    constexpr uint32_t kSlab = kSize / 4;
+    const auto hash = [](uint32_t x, uint32_t y, uint32_t seed) {
+        uint32_t h = x * 0x8DA6B343u ^ y * 0xD8163841u ^ seed * 0xCB1AB31Fu;
+        h ^= h >> 13;
+        h *= 0x5BD1E995u;
+        h ^= h >> 15;
+        return static_cast<float>(h & 0xFFFFu) / 65535.0f;
+    };
+    // Smooth value noise with a period of `cells` cells over the texture, so it tiles.
+    const auto noise = [&](float u, float v, uint32_t cells, uint32_t seed) {
+        const float x = u * static_cast<float>(cells);
+        const float y = v * static_cast<float>(cells);
+        const auto x0 = static_cast<uint32_t>(x);
+        const auto y0 = static_cast<uint32_t>(y);
+        const float fx = x - static_cast<float>(x0);
+        const float fy = y - static_cast<float>(y0);
+        const float sx = fx * fx * (3.0f - 2.0f * fx);
+        const float sy = fy * fy * (3.0f - 2.0f * fy);
+        const auto at = [&](uint32_t cx, uint32_t cy) { return hash(cx % cells, cy % cells, seed); };
+        const float top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+        const float bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+        return top + (bottom - top) * sy;
+    };
+
+    auto image = std::make_shared<Image>();
+    image->name = "Ground (generated)";
+    image->width = kSize;
+    image->height = kSize;
+    image->pixels.resize(kSize * kSize * 4);
+    for (uint32_t y = 0; y < kSize; ++y)
+    {
+        for (uint32_t x = 0; x < kSize; ++x)
+        {
+            const float u = (static_cast<float>(x) + 0.5f) / kSize;
+            const float v = (static_cast<float>(y) + 0.5f) / kSize;
+            const float slabTone = 0.92f + 0.16f * hash(x / kSlab, y / kSlab, 3);
+            const float grain = 0.5f * noise(u, v, 128, 1) + 0.3f * noise(u, v, 32, 2) + 0.2f * noise(u, v, 8, 5);
+            // Distance to the nearest joint, in texels; joints are rounded off a little.
+            const float jointX = static_cast<float>(std::min(x % kSlab, kSlab - 1 - x % kSlab));
+            const float jointY = static_cast<float>(std::min(y % kSlab, kSlab - 1 - y % kSlab));
+            const float joint = std::clamp((std::min(jointX, jointY) - 1.5f) / 4.0f, 0.0f, 1.0f);
+            const float shade = slabTone * (0.75f + 0.5f * grain) * (0.35f + 0.65f * joint);
+            uint8_t* pixel = &image->pixels[(y * kSize + x) * 4];
+            pixel[0] = static_cast<uint8_t>(std::clamp(shade * 0.40f, 0.0f, 1.0f) * 255.0f + 0.5f);
+            pixel[1] = static_cast<uint8_t>(std::clamp(shade * 0.39f, 0.0f, 1.0f) * 255.0f + 0.5f);
+            pixel[2] = static_cast<uint8_t>(std::clamp(shade * 0.38f, 0.0f, 1.0f) * 255.0f + 0.5f);
+            pixel[3] = 255;
+        }
+    }
+    return image;
+}
+
+// A flat square of ground centred on the origin, `size` units across, facing up, textured
+// with CreateGroundImage every kGroundTextureSize units.
+std::shared_ptr<const Mesh> CreateGroundMesh(float size)
+{
+    auto mesh = std::make_shared<Mesh>();
+    mesh->name = "Ground";
+    mesh->albedo = CreateGroundImage();
+    const float half = size * 0.5f;
+    const float repeats = size / kGroundTextureSize;
+    constexpr Float3 up = { 0.0f, 1.0f, 0.0f };
+    mesh->vertices = {
+        { { -half, 0.0f, half }, 0.0f, repeats, up },
+        { { half, 0.0f, half }, repeats, repeats, up },
+        { { half, 0.0f, -half }, repeats, 0.0f, up },
+        { { -half, 0.0f, -half }, 0.0f, 0.0f, up },
+    };
+    mesh->indices = { 0, 1, 2, 0, 2, 3 }; // counter-clockwise seen from above
+    return mesh;
+}
+
+// A light that flashes as a blast goes off: one particle per burst carrying a point light
+// (Light module) that fades with it. Its sprite is drawn with intensity 0, so only the light shows.
+void AddFlash(ParticleSystemAsset& asset, float time, float interval, float radius, float intensity,
+              const Color& color)
+{
+    EmitterAsset& flash = asset.AddEmitter("Flash");
+    flash.maxParticles = 4;
+    flash.simulationSpace = SimulationSpace::World;
+    flash.SetRenderer<SpriteRendererDesc>().intensity = 0.0f;
+    auto& burst = flash.AddModule<SpawnBurstModule>();
+    burst.time = time;
+    burst.count = 1;
+    burst.interval = interval;
+    flash.AddModule<SphereShapeModule>().speed = 0.0f;
+    flash.AddModule<InitLifetimeModule>().lifetime = 0.9f;
+    flash.AddModule<InitSizeModule>().size = 1.0f;
+    auto& tint = flash.AddModule<InitColorModule>();
+    tint.colorA = color;
+    tint.colorB = color;
+    flash.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 0.25f, { 1.0f, 0.8f, 0.6f, 0.6f } },
+        { 1.0f, { 1.0f, 0.5f, 0.3f, 0.0f } },
+    };
+    auto& light = flash.AddModule<LightModule>();
+    light.radiusScale = radius;
+    light.intensity = intensity;
+    light.maxLights = 1;
+}
+
 // An expanding ring that bends what is behind it (the default distortion sprite) as a blast
 // goes off: one particle per burst, growing fast and fading out.
 void AddShockwave(ParticleSystemAsset& asset, float time, float interval, float size, float strength)
@@ -112,6 +222,11 @@ std::shared_ptr<ParticleSystemAsset> CreateSparksAsset()
         { 0.5f, { 1.0f, 0.4f, 0.35f, 0.8f } },
         { 1.0f, { 0.35f, 0.3f, 1.0f, 0.0f } },
     };
+    // A few of the sparks light the ground around them as they fall.
+    auto& light = sparks.AddModule<LightModule>();
+    light.intensity = 1.0f;
+    light.radiusScale = 18.0f;
+    light.maxLights = 8;
     return asset;
 }
 
@@ -239,6 +354,10 @@ std::shared_ptr<ParticleSystemAsset> CreateSmokeAsset()
     smokeSprites.blendMode = BlendMode::AlphaBlend;
     smokeSprites.texture = LoadImage(QStringLiteral(":/textures/smoke_5x5.png"));
     smokeSprites.softFadeDistance = 0.4f; // no hard edges where the puffs cut into geometry
+    // Lit by the sun and the sky (and the lights nearby), and casting soft shadows on the
+    // ground and on itself.
+    smokeSprites.lit = true;
+    smokeSprites.intensity = 1.4f;
 
     SpriteAnimation& animation = smokeSprites.animation;
     animation.frameWidth = 256;
@@ -257,8 +376,8 @@ std::shared_ptr<ParticleSystemAsset> CreateSmokeAsset()
     smoke.AddModule<InitSizeModule>().size = { 0.7f, 1.0f };
     smoke.AddModule<InitRotationModule>().angleDegrees = { 0.0f, 360.0f };
     auto& color = smoke.AddModule<InitColorModule>();
-    color.colorA = { 0.8f, 0.8f, 0.82f, 1.0f };
-    color.colorB = { 1.0f, 1.0f, 1.0f, 1.0f };
+    color.colorA = { 0.72f, 0.72f, 0.74f, 1.0f };
+    color.colorB = { 0.9f, 0.9f, 0.9f, 1.0f };
 
     // Buoyancy against drag: the puffs settle to a steady rise of about 0.6 units/s.
     smoke.AddModule<GravityModule>().acceleration = { 0.0f, 0.2f, 0.0f };
@@ -337,6 +456,7 @@ std::shared_ptr<ParticleSystemAsset> CreateExplosionAsset()
     spin.randomDirection = true;
 
     AddShockwave(*asset, 0.3f, 2.5f, 5.0f, 0.075f);
+    AddFlash(*asset, 0.3f, 2.5f, 7.0f, 14.0f, { 1.0f, 0.6f, 0.3f, 1.0f });
     return asset;
 }
 
@@ -380,6 +500,7 @@ std::shared_ptr<ParticleSystemAsset> CreateFireballAsset()
     spin.randomDirection = true;
 
     AddShockwave(*asset, 1.0f, 2.0f, 4.0f, 0.065f);
+    AddFlash(*asset, 1.0f, 2.0f, 6.0f, 12.0f, { 1.0f, 0.55f, 0.25f, 1.0f });
     return asset;
 }
 
@@ -415,6 +536,12 @@ std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
         { 0.7f, { 1.0f, 1.0f, 1.0f, 0.55f } },
         { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
     };
+    // The flames light the stones, the ground and the smoke; tongues come and go, so the light
+    // flickers.
+    auto& firelight = flames.AddModule<LightModule>();
+    firelight.intensity = 4.0f;
+    firelight.radiusScale = 2.4f;
+    firelight.maxLights = 4;
 
     EmitterAsset& embers = asset->AddEmitter("Embers");
     embers.maxParticles = 128;
@@ -552,7 +679,9 @@ std::shared_ptr<ParticleSystemAsset> CreateCrystalsAsset(const std::shared_ptr<c
     shards.maxParticles = 128;
     shards.simulationSpace = SimulationSpace::World;
     shards.offset = { 0.0f, 0.6f, 0.0f }; // the top of the cluster
-    shards.SetRenderer<MeshRendererDesc>().mesh = crystal; // opaque by default
+    auto& shardMeshes = shards.SetRenderer<MeshRendererDesc>();
+    shardMeshes.mesh = crystal; // opaque by default
+    shardMeshes.lit = true;     // lit and casting shadows, like the cluster
     shards.AddModule<SpawnRateModule>().rate = 14.0f;
     auto& cone = shards.AddModule<ConeShapeModule>();
     cone.angleDegrees = 22.0f;
@@ -588,6 +717,11 @@ std::shared_ptr<ParticleSystemAsset> CreateCrystalsAsset(const std::shared_ptr<c
         { 0.4f, { 1.0f, 1.0f, 1.0f, 1.0f } },
         { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
     };
+    // The glow lights the cluster and the ground around it.
+    auto& glowLight = glow.AddModule<LightModule>();
+    glowLight.intensity = 3.0f;
+    glowLight.radiusScale = 1.6f;
+    glowLight.maxLights = 2;
     return asset;
 }
 
@@ -668,6 +802,11 @@ std::shared_ptr<ParticleSystemAsset> CreateVortexAsset()
         { 0.75f, { 1.0f, 0.8f, 0.7f, 0.8f } },
         { 1.0f, { 1.0f, 0.6f, 0.5f, 0.0f } },
     };
+    // GPU lights: a few of the glowing grains light the ground below the column.
+    auto& light = dust.AddModule<LightModule>();
+    light.intensity = 2.0f;
+    light.radiusScale = 30.0f;
+    light.maxLights = 16;
     auto& streak = dust.AddModule<SizeOverVelocityModule>();
     streak.lengthPerSpeed = 0.075f;
     streak.maxStretch = 12.0f;
@@ -725,6 +864,11 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
         add(object, std::move(asset), seed);
         return object;
     };
+
+    // The ground everything stands on, a little below the reference grid so the grid stays on top.
+    SceneObject& ground = scene.CreateObject("Ground");
+    ground.SetLocalTransform({ .position = { 0.0f, -0.01f, 0.0f } });
+    ground.AddComponent<MeshComponent>(CreateGroundMesh(120.0f));
 
     // FBX models with their textures embedded (made by tools/make-demo-models.py).
     const std::shared_ptr<const Mesh> crystal = LoadMesh(QStringLiteral(":/models/crystal.fbx"));

@@ -72,6 +72,8 @@ MeshLoadResult LoadFbxMesh(std::span<const uint8_t> file, std::string_view name,
     options.target_unit_meters = 1.0f;
     // Convert the vertices themselves rather than adding a root transform to every node.
     options.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
+    // Lighting needs a normal at every corner: files without them get smooth ones.
+    options.generate_missing_normals = true;
     ufbx_error error = {};
     const ScenePtr scene(ufbx_load_memory(file.data(), file.size(), &options, &error));
     if (!scene)
@@ -98,6 +100,9 @@ MeshLoadResult LoadFbxMesh(std::span<const uint8_t> file, std::string_view name,
         // A mirroring transform turns the faces inside out; reversing the corners keeps the
         // front faces counter-clockwise.
         const bool mirrored = ufbx_matrix_determinant(&node->geometry_to_world) < 0.0;
+        // Normals go through the inverse transpose, which keeps them perpendicular to the
+        // surface under non-uniform scale (and outward when mirrored).
+        const ufbx_matrix normalToWorld = ufbx_matrix_for_normals(&node->geometry_to_world);
         corners.resize(source->max_face_triangles * 3);
         for (const ufbx_face face : source->faces)
         {
@@ -117,6 +122,13 @@ MeshLoadResult LoadFbxMesh(std::span<const uint8_t> file, std::string_view name,
                     const ufbx_vec2 uv = ufbx_get_vertex_vec2(&source->vertex_uv, corner);
                     vertex.u = static_cast<float>(uv.x);
                     vertex.v = 1.0f - static_cast<float>(uv.y); // FBX counts v up from the bottom row
+                }
+                if (source->vertex_normal.exists)
+                {
+                    const ufbx_vec3 normal = ufbx_vec3_normalize(ufbx_transform_direction(
+                        &normalToWorld, ufbx_get_vertex_vec3(&source->vertex_normal, corner)));
+                    vertex.normal = { static_cast<float>(normal.x), static_cast<float>(normal.y),
+                                      static_cast<float>(normal.z) };
                 }
                 mesh->vertices.push_back(vertex);
             }

@@ -1,15 +1,28 @@
 #include "render/ParticleRenderer.h"
 
 #include "particles/core/Log.h"
+#include "particles/simulation/Modules.h"
 #include "particles/simulation/ParticleSystemInstance.h"
 #include "render/GpuParticleRenderer.h"
+#include "render/Lighting.h"
 #include "render/MeshParticleRenderer.h"
 #include "render/RibbonRenderer.h"
 #include "render/SpriteRenderer.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace particles {
+
+namespace {
+
+// As SrgbToLinear in the shaders.
+float ToLinear(float value)
+{
+    return std::pow(std::max(value, 0.0f), 2.2f);
+}
+
+} // namespace
 
 ParticleRenderer::ParticleRenderer()
 {
@@ -58,14 +71,24 @@ void ParticleRenderer::Shutdown()
     m_opaqueDraws.clear();
     m_translucentDraws.clear();
     m_distortionDraws.clear();
+    m_oitDraws.clear();
+    m_shadowDepthDraws.clear();
+    m_shadowDensityDraws.clear();
+    m_lights.clear();
     m_device = nullptr;
 }
 
-void ParticleRenderer::BeginFrame(const Matrix4x4& view)
+void ParticleRenderer::BeginFrame(const Matrix4x4& view, bool orderIndependent, bool collectLights)
 {
+    m_orderIndependent = orderIndependent;
+    m_collectLights = collectLights;
     m_opaqueDraws.clear();
     m_translucentDraws.clear();
     m_distortionDraws.clear();
+    m_oitDraws.clear();
+    m_shadowDepthDraws.clear();
+    m_shadowDensityDraws.clear();
+    m_lights.clear();
     for (const auto& typeRenderer : m_typeRenderers)
     {
         typeRenderer->BeginFrame(view);
@@ -100,19 +123,90 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
     // The emitter may join the previous draw of its phase only if that draw is the last one so
     // far. Type renderers merge only batches of one blend mode, so a draw of the other phase
     // made by the same type renderer in between is never extended.
-    const BlendMode blendMode = emitter.GetAsset().renderer->blendMode;
+    const RendererDesc& desc = *emitter.GetAsset().renderer;
+    const BlendMode blendMode = desc.blendMode;
+    const bool alphaBlended = blendMode == BlendMode::AlphaBlend;
+    const bool orderIndependent =
+        m_orderIndependent && alphaBlended && typeRenderer->SupportsPass(ParticlePass::Oit);
     std::vector<DrawItem>& draws = IsOpaque(blendMode)                  ? m_opaqueDraws
                                    : blendMode == BlendMode::Distortion ? m_distortionDraws
+                                   : orderIndependent                   ? m_oitDraws
                                                                         : m_translucentDraws;
     const bool canExtendLastBatch = !draws.empty() && draws.back().renderer == typeRenderer;
     const uint32_t batch = typeRenderer->Submit(emitter, systemToWorld, canExtendLastBatch);
-    if (batch == ParticleTypeRenderer::kNoBatch)
+    if (batch != ParticleTypeRenderer::kNoBatch)
+    {
+        AddDraw(draws, typeRenderer, batch);
+        // Batches merge only emitters of the same blend mode and lighting, so a batch casts
+        // shadows for all its emitters or for none.
+        if (IsOpaque(blendMode) && typeRenderer->SupportsPass(ParticlePass::ShadowDepth))
+        {
+            AddDraw(m_shadowDepthDraws, typeRenderer, batch);
+        }
+        if (desc.lit && alphaBlended && typeRenderer->SupportsPass(ParticlePass::ShadowDensity))
+        {
+            AddDraw(m_shadowDensityDraws, typeRenderer, batch);
+        }
+    }
+
+    if (m_collectLights && !emitter.IsGpu())
+    {
+        for (const auto& module : emitter.GetAsset().updateModules)
+        {
+            const auto* light = dynamic_cast<const LightModule*>(module.get());
+            if (light != nullptr && light->IsEnabled())
+            {
+                CollectLights(emitter, *light, systemToWorld);
+            }
+        }
+    }
+}
+
+void ParticleRenderer::AddDraw(std::vector<DrawItem>& draws, ParticleTypeRenderer* renderer, uint32_t batch)
+{
+    if (draws.empty() || draws.back().renderer != renderer || draws.back().batch != batch)
+    {
+        draws.push_back({ renderer, batch });
+    }
+}
+
+void ParticleRenderer::CollectLights(const EmitterInstance& emitter, const LightModule& light,
+                                     const Matrix4x4& systemToWorld)
+{
+    const ParticleData& particles = emitter.GetParticles();
+    const uint32_t count = std::min(light.maxLights, particles.count);
+    if (count == 0)
     {
         return;
     }
-    if (!canExtendLastBatch || draws.back().batch != batch)
+    const ParticleSpace space = GetParticleSpace(emitter.GetAsset(), systemToWorld);
+    const Float3 tint = Float3{ ToLinear(light.color.r), ToLinear(light.color.g), ToLinear(light.color.b) } *
+                        light.intensity;
+    // Spread over the particles, which are in spawn order: old and young ones both light.
+    const float step = static_cast<float>(particles.count) / static_cast<float>(count);
+    for (uint32_t k = 0; k < count; ++k)
     {
-        draws.push_back({ typeRenderer, batch });
+        const auto i = static_cast<uint32_t>(static_cast<float>(k) * step);
+        Float3 position = particles.position[i];
+        float size = particles.size[i];
+        if (space.local)
+        {
+            position = space.toWorld.TransformPoint(position);
+            size *= space.scale;
+        }
+        Float3 color = tint;
+        if (light.useParticleColor)
+        {
+            const Color& particle = particles.color[i];
+            color = Float3{ ToLinear(particle.r) * color.x, ToLinear(particle.g) * color.y,
+                            ToLinear(particle.b) * color.z } *
+                    std::clamp(particle.a, 0.0f, 1.0f);
+        }
+        const float radius = size * light.radiusScale;
+        if (radius > 0.0f && std::max({ color.x, color.y, color.z }) > 0.0f)
+        {
+            m_lights.push_back({ position, radius, color });
+        }
     }
 }
 
@@ -122,6 +216,26 @@ void ParticleRenderer::Simulate(rhi::ICommandList& commands)
     {
         m_gpuRenderer->Simulate(commands);
     }
+
+    // The strongest lights: brightest color over the largest area.
+    if (m_lights.size() > kMaxCpuParticleLights)
+    {
+        const auto strength = [](const ParticleLight& light) {
+            return std::max({ light.color.x, light.color.y, light.color.z }) * light.radius * light.radius;
+        };
+        std::ranges::nth_element(m_lights, m_lights.begin() + kMaxCpuParticleLights, std::greater{}, strength);
+        m_lights.resize(kMaxCpuParticleLights);
+    }
+}
+
+rhi::TextureHandle ParticleRenderer::GetGpuLightTexture() const
+{
+    return m_gpuRenderer->GetLightTexture();
+}
+
+uint32_t ParticleRenderer::GetGpuLightCount() const
+{
+    return m_gpuRenderer->GetLightCount();
 }
 
 void ParticleRenderer::Upload()
@@ -136,23 +250,38 @@ void ParticleRenderer::Upload()
     }
 }
 
+void ParticleRenderer::DrawShadowDepth(rhi::ICommandList& commands, rhi::BufferHandle shadowConstants)
+{
+    DrawList(m_shadowDepthDraws, commands, shadowConstants, ParticlePass::ShadowDepth);
+}
+
+void ParticleRenderer::DrawShadowDensity(rhi::ICommandList& commands, rhi::BufferHandle shadowConstants)
+{
+    DrawList(m_shadowDensityDraws, commands, shadowConstants, ParticlePass::ShadowDensity);
+}
+
 void ParticleRenderer::DrawOpaque(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
 {
-    DrawList(m_opaqueDraws, commands, frameConstants);
+    DrawList(m_opaqueDraws, commands, frameConstants, ParticlePass::Scene);
 }
 
 void ParticleRenderer::DrawTranslucent(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
 {
-    DrawList(m_translucentDraws, commands, frameConstants);
+    DrawList(m_translucentDraws, commands, frameConstants, ParticlePass::Scene);
+}
+
+void ParticleRenderer::DrawOit(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
+{
+    DrawList(m_oitDraws, commands, frameConstants, ParticlePass::Oit);
 }
 
 void ParticleRenderer::DrawDistortion(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
 {
-    DrawList(m_distortionDraws, commands, frameConstants);
+    DrawList(m_distortionDraws, commands, frameConstants, ParticlePass::Scene);
 }
 
 void ParticleRenderer::DrawList(const std::vector<DrawItem>& draws, rhi::ICommandList& commands,
-                                rhi::BufferHandle frameConstants)
+                                rhi::BufferHandle frameConstants, ParticlePass pass)
 {
     if (m_device == nullptr)
     {
@@ -160,13 +289,14 @@ void ParticleRenderer::DrawList(const std::vector<DrawItem>& draws, rhi::IComman
     }
     for (const DrawItem& item : draws)
     {
-        item.renderer->DrawBatch(commands, frameConstants, item.batch);
+        item.renderer->DrawBatch(commands, frameConstants, item.batch, pass);
     }
 }
 
 uint32_t ParticleRenderer::GetDrawCallCount() const
 {
-    return static_cast<uint32_t>(m_opaqueDraws.size() + m_translucentDraws.size() + m_distortionDraws.size()) +
+    return static_cast<uint32_t>(m_opaqueDraws.size() + m_translucentDraws.size() + m_distortionDraws.size() +
+                                 m_oitDraws.size() + m_shadowDepthDraws.size() + m_shadowDensityDraws.size()) +
            m_gpuRenderer->GetPassCount();
 }
 

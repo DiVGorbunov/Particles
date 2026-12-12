@@ -53,6 +53,16 @@ struct GpuVectorField
     bool tile[3] = { false, false, false };
 };
 
+// Light module of a GPU emitter: up to `maxLights` of its slots, spread evenly, are lights.
+struct GpuParticleLight
+{
+    Color color;
+    float intensity = 1.0f;
+    float radiusScale = 1.0f;
+    bool useParticleColor = true;
+    uint32_t maxLights = 0;
+};
+
 // What the GPU does to every live particle in one step, in this order:
 //   velocity += acceleration * dt
 //   for each field f, inside its box: velocity = lerp(velocity + f * dt, f, velocityBlend)
@@ -78,6 +88,8 @@ struct GpuSimulationDesc
     bool stretch = false; // Size Over Velocity
     float lengthPerSpeed = 0.0f;
     float maxStretch = 1.0f;
+
+    std::optional<GpuParticleLight> light;
 
     // Enabled Update modules the GPU cannot run (type names); they have no effect.
     std::vector<std::string_view> unsupportedModules;

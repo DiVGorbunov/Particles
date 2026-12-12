@@ -172,7 +172,8 @@ uint32_t MeshParticleRenderer::Submit(const EmitterInstance& emitter, const Matr
         std::ranges::sort(m_instances, std::less{}, viewDepth);
     }
 
-    return m_drawer.Add(renderer->mesh, renderer->texture, renderer->blendMode, m_instances, canExtendLastBatch);
+    return m_drawer.Add(renderer->mesh, renderer->texture, renderer->blendMode, renderer->lit, m_instances,
+                        canExtendLastBatch);
 }
 
 void MeshParticleRenderer::Upload()
@@ -180,9 +181,14 @@ void MeshParticleRenderer::Upload()
     m_drawer.Upload();
 }
 
-void MeshParticleRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch)
+void MeshParticleRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch,
+                                     ParticlePass pass)
 {
-    m_drawer.DrawBatch(commands, frameConstants, batch);
+    if (pass != ParticlePass::Scene && pass != ParticlePass::ShadowDepth)
+    {
+        return;
+    }
+    m_drawer.DrawBatch(commands, frameConstants, batch, pass == ParticlePass::ShadowDepth);
 }
 
 } // namespace particles

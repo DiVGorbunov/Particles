@@ -36,6 +36,8 @@ out vec2 vTexCoord;
 out vec4 vColor;
 out vec4 vParams;
 out vec4 vDistortion;
+out vec3 vWorldPosition;
+out vec3 vWorldNormal;
 
 void main()
 {
@@ -43,9 +45,11 @@ void main()
     vParams = vec4(aParams, 0.0);
     // Corner +y is the top of the sprite; texture rows go top to bottom.
     vTexCoord = aFrameRect.xy + vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * aFrameRect.zw;
-    vec2 axisX;
-    gl_Position = BillboardCorner(aInstance.xyz, aVelocity.xyz, aVelocity.w, aRotation, aInstance.w, aCorner, axisX);
-    vDistortion = DistortionFrame(aInstance.xyz, axisX, aInstance.w, aParams.z);
+    Billboard billboard = MakeBillboard(aInstance.xyz, aVelocity.xyz, aVelocity.w, aRotation, aInstance.w, aCorner);
+    gl_Position = billboard.clipPosition;
+    vWorldPosition = billboard.worldPosition;
+    vWorldNormal = billboard.worldNormal;
+    vDistortion = DistortionFrame(aInstance.xyz, billboard.screenAxisX, aInstance.w, aParams.z);
 }
 )";
 
@@ -112,16 +116,23 @@ bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         .debugName = "SpriteVS",
     });
     bool shadersCreated = static_cast<bool>(m_vertexShader);
-    for (size_t i = 0; i < m_pixelShaders.size(); ++i)
+    for (size_t i = 0; i < kPixelShaderVariantCount; ++i)
     {
         const auto variant = static_cast<PixelShaderVariant>(i);
-        const std::string pixelShader = MakePixelShaderSource(kSpritePixelShaderBody, variant);
-        m_pixelShaders[i] = device.CreateShader({
-            .stage = rhi::ShaderStage::Pixel,
-            .source = pixelShader,
-            .debugName = "SpritePS",
-        });
-        shadersCreated = shadersCreated && static_cast<bool>(m_pixelShaders[i]);
+        for (const bool lit : { false, true })
+        {
+            if (lit && !CanBeLit(variant))
+            {
+                continue;
+            }
+            const std::string pixelShader = MakePixelShaderSource(kSpritePixelShaderBody, variant, lit);
+            m_pixelShaders[i][lit] = device.CreateShader({
+                .stage = rhi::ShaderStage::Pixel,
+                .source = pixelShader,
+                .debugName = lit ? "SpriteLitPS" : "SpritePS",
+            });
+            shadersCreated = shadersCreated && static_cast<bool>(m_pixelShaders[i][lit]);
+        }
     }
 
     if (!m_quadVertices || !m_quadIndices || !m_defaultTexture || !m_defaultDistortionTexture || !shadersCreated ||
@@ -157,30 +168,58 @@ bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
     pipeline.vertexShader = m_vertexShader;
     pipeline.vertexBuffers = vertexBuffers;
     pipeline.vertexAttributes = vertexAttributes;
-    pipeline.uniformBuffers = uniformBuffers;
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
-    pipeline.depthFormat = kSceneDepthFormat;
+    const auto create = [&](PixelShaderVariant variant, bool lit, std::string_view name) {
+        const auto pipelineTextures = MakePipelineTextures(textures, variant, lit);
+        const auto pipelineBuffers = MakePipelineUniformBuffers(uniformBuffers, variant, lit);
+        pipeline.pixelShader = m_pixelShaders[static_cast<size_t>(variant)][lit && CanBeLit(variant)];
+        pipeline.textures = pipelineTextures.Get();
+        pipeline.uniformBuffers = pipelineBuffers.Get();
+        pipeline.debugName = name;
+        return device.CreatePipeline(pipeline);
+    };
 
-    // One pipeline per blend mode; everything else is shared. Blended sprites test against the
-    // scene depth but never write it, and fade near it; opaque ones are cut out by alpha and
-    // write it.
+    // One pipeline per blend mode, lit or not; everything else is shared. Blended sprites test
+    // against the scene depth but never write it, and fade near it; opaque ones are cut out by
+    // alpha and write it.
+    bool pipelinesCreated = true;
+    pipeline.depthFormat = kSceneDepthFormat;
     for (const BlendMode mode : kBlendModes)
     {
-        const std::string name = "Sprites" + std::string(GetBlendModeName(mode));
-        const auto pipelineTextures = MakePipelineTextures(textures, mode);
-        pipeline.pixelShader = m_pixelShaders[static_cast<size_t>(GetPixelShaderVariant(mode))];
-        pipeline.textures = pipelineTextures.Get();
         pipeline.colorFormat = GetSceneTargetFormat(device.GetCaps(), mode);
         pipeline.blend = ToBlendState(mode);
         pipeline.depthStencil = ToDepthState(mode);
-        pipeline.debugName = name;
-        rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)];
-        handle = device.CreatePipeline(pipeline);
-        if (!handle)
+        for (const bool lit : { false, true })
         {
-            Shutdown();
-            return false;
+            const std::string name = std::string(lit ? "SpritesLit" : "Sprites") + std::string(GetBlendModeName(mode));
+            rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)][lit];
+            handle = create(GetPixelShaderVariant(mode), lit && mode != BlendMode::Distortion, name);
+            pipelinesCreated = pipelinesCreated && static_cast<bool>(handle);
         }
+    }
+    // Order-independent transparency, where the scene is drawn into float targets.
+    if (device.GetCaps().floatRenderTargets)
+    {
+        pipeline.colorFormat = kOitFormat;
+        pipeline.blend = kOitBlendState;
+        pipeline.depthStencil = ToDepthState(BlendMode::AlphaBlend);
+        for (const bool lit : { false, true })
+        {
+            m_oitPipelines[lit] = create(PixelShaderVariant::Oit, lit, lit ? "SpritesLitOit" : "SpritesOit");
+            pipelinesCreated = pipelinesCreated && static_cast<bool>(m_oitPipelines[lit]);
+        }
+        // Particle shadows: from the sun, no depth test (receivers compare depths themselves).
+        pipeline.colorFormat = kShadowDensityFormat;
+        pipeline.depthFormat = rhi::Format::Unknown;
+        pipeline.blend = kShadowDensityBlendState;
+        pipeline.depthStencil = {};
+        m_densityPipeline = create(PixelShaderVariant::ShadowDensity, false, "SpritesShadowDensity");
+        pipelinesCreated = pipelinesCreated && static_cast<bool>(m_densityPipeline);
+    }
+    if (!pipelinesCreated)
+    {
+        Shutdown();
+        return false;
     }
     return true;
 }
@@ -192,16 +231,29 @@ void SpriteRenderer::Shutdown()
         return;
     }
 
-    for (rhi::PipelineHandle& pipeline : m_pipelines)
+    for (auto& pipelines : m_pipelines)
+    {
+        for (rhi::PipelineHandle& pipeline : pipelines)
+        {
+            m_device->Destroy(pipeline);
+            pipeline = {};
+        }
+    }
+    for (rhi::PipelineHandle& pipeline : m_oitPipelines)
     {
         m_device->Destroy(pipeline);
         pipeline = {};
     }
+    m_device->Destroy(m_densityPipeline);
+    m_densityPipeline = {};
     m_device->Destroy(m_vertexShader);
-    for (rhi::ShaderHandle& shader : m_pixelShaders)
+    for (auto& shaders : m_pixelShaders)
     {
-        m_device->Destroy(shader);
-        shader = {};
+        for (rhi::ShaderHandle& shader : shaders)
+        {
+            m_device->Destroy(shader);
+            shader = {};
+        }
     }
     m_device->Destroy(m_defaultTexture);
     m_device->Destroy(m_defaultDistortionTexture);
@@ -289,14 +341,15 @@ uint32_t SpriteRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
         SortBackToFront(firstInstance);
     }
 
+    const bool lit = renderer->lit && !distortion;
     if (canExtendLastBatch && !m_batches.empty() && m_batches.back().blendMode == renderer->blendMode &&
-        m_batches.back().texture == texture)
+        m_batches.back().texture == texture && m_batches.back().lit == lit)
     {
         m_batches.back().instanceCount += particles.count;
     }
     else
     {
-        m_batches.push_back({ renderer->blendMode, texture, firstInstance, particles.count });
+        m_batches.push_back({ renderer->blendMode, lit, texture, firstInstance, particles.count });
     }
     return static_cast<uint32_t>(m_batches.size() - 1);
 }
@@ -316,14 +369,27 @@ void SpriteRenderer::Upload()
     m_device->UpdateBuffer(m_instances, 0, m_instanceData.data(), instanceCount * sizeof(InstanceData));
 }
 
-void SpriteRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex)
+void SpriteRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex,
+                               ParticlePass pass)
 {
     if (batchIndex >= m_batches.size())
     {
         return;
     }
     const Batch& batch = m_batches[batchIndex];
-    commands.SetPipeline(m_pipelines[static_cast<size_t>(batch.blendMode)]);
+    rhi::PipelineHandle pipeline;
+    switch (pass)
+    {
+    case ParticlePass::Scene:         pipeline = m_pipelines[static_cast<size_t>(batch.blendMode)][batch.lit]; break;
+    case ParticlePass::Oit:           pipeline = m_oitPipelines[batch.lit]; break;
+    case ParticlePass::ShadowDensity: pipeline = m_densityPipeline; break;
+    case ParticlePass::ShadowDepth:   break;
+    }
+    if (!pipeline)
+    {
+        return;
+    }
+    commands.SetPipeline(pipeline);
     commands.SetUniformBuffer(kFrameConstantsSlot, frameConstants, 0, sizeof(FrameConstants));
     commands.SetTexture(kSpriteTextureSlot, batch.texture);
     commands.SetVertexBuffer(0, m_quadVertices);

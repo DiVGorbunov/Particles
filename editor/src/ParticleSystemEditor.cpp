@@ -4,6 +4,7 @@
 #include "ParameterTable.h"
 
 #include <particles/scene/CameraComponent.h>
+#include <particles/scene/Scene.h>
 #include <particles/scene/ParticleSystemComponent.h>
 #include <particles/scene/Scene.h>
 #include <particles/scene/SceneObject.h>
@@ -258,6 +259,12 @@ void ParticleSystemEditor::RebuildTree(const Node* select)
             cameraItem->setToolTip(0, tr("Exposure, bloom, tonemapping and distortion of the viewport"));
             remember(cameraItem, cameraNode);
         }
+        {
+            const Node lightingNode{ NodeKind::Lighting };
+            QTreeWidgetItem* lightingItem = AddItem(nullptr, tr("Lighting & shadows"), lightingNode);
+            lightingItem->setToolTip(0, tr("Sun, ambient light, shadows and particle lights of the scene"));
+            remember(lightingItem, lightingNode);
+        }
 
         for (EditableParticleSystem& system : m_systems)
         {
@@ -427,6 +434,13 @@ void ParticleSystemEditor::OnSelectionChanged()
         });
         break;
     }
+    case NodeKind::Lighting:
+    {
+        m_propertiesTitle->setText(tr("Lighting: lit meshes and particles, shadows, particle lights"));
+        LightingSettings& lighting = m_scene.lighting;
+        m_table->Show([&lighting](ParameterVisitor& visitor) { lighting.Reflect(visitor); });
+        break;
+    }
     }
 }
 
@@ -569,7 +583,7 @@ void ParticleSystemEditor::RemoveSelected()
 {
     const Node* selected = GetSelectedNode();
     if (!selected || selected->kind == NodeKind::Renderer || selected->kind == NodeKind::Stage ||
-        selected->kind == NodeKind::Camera)
+        selected->kind == NodeKind::Camera || selected->kind == NodeKind::Lighting)
     {
         return;
     }

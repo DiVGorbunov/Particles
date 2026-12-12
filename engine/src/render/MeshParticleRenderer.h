@@ -26,7 +26,13 @@ public:
     void BeginFrame(const Matrix4x4& view) override;
     uint32_t Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld, bool canExtendLastBatch) override;
     void Upload() override;
-    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch) override;
+    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch,
+                   ParticlePass pass) override;
+    // Opaque mesh particles cast sun shadows.
+    bool SupportsPass(ParticlePass pass) const override
+    {
+        return pass == ParticlePass::Scene || pass == ParticlePass::ShadowDepth;
+    }
 
     uint32_t GetParticleCount() const override { return m_drawer.GetInstanceCount(); }
 

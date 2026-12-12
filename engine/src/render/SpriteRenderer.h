@@ -19,6 +19,8 @@ namespace particles {
 //   drawn back to front.
 // - Translucent sprites fade where they meet the scene (soft fade distance); distortion
 //   sprites write screen offsets into the distortion buffer instead of colors.
+// - Lit sprites are shaded like soft spheres by the scene's lighting; alpha-blended ones can
+//   also be drawn for weighted blended OIT and, lit, as particle shadows (ParticlePass).
 // The emitters of a frame share one dynamic instance buffer; consecutive emitters with the same
 // blend mode and texture are merged into one draw call.
 class SpriteRenderer final : public ParticleTypeRenderer
@@ -35,7 +37,10 @@ public:
     void BeginFrame(const Matrix4x4& view) override;
     uint32_t Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld, bool canExtendLastBatch) override;
     void Upload() override;
-    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch) override;
+    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch,
+                   ParticlePass pass) override;
+    // Alpha-blended batches in OIT and (lit) shadow density, where the device has float targets.
+    bool SupportsPass(ParticlePass pass) const override { return pass != ParticlePass::ShadowDepth; }
 
     uint32_t GetParticleCount() const override { return static_cast<uint32_t>(m_instanceData.size()); }
 
@@ -64,6 +69,7 @@ private:
     struct Batch
     {
         BlendMode blendMode = BlendMode::Additive;
+        bool lit = false;
         rhi::TextureHandle texture;
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
@@ -83,8 +89,12 @@ private:
     rhi::TextureHandle m_defaultTexture;
     rhi::TextureHandle m_defaultDistortionTexture;
     rhi::ShaderHandle m_vertexShader;
-    std::array<rhi::ShaderHandle, 3> m_pixelShaders{}; // indexed by PixelShaderVariant
-    std::array<rhi::PipelineHandle, kBlendModeCount> m_pipelines{}; // indexed by BlendMode
+    // Indexed by PixelShaderVariant, then lit.
+    std::array<std::array<rhi::ShaderHandle, 2>, kPixelShaderVariantCount> m_pixelShaders{};
+    // Indexed by BlendMode, then lit.
+    std::array<std::array<rhi::PipelineHandle, 2>, kBlendModeCount> m_pipelines{};
+    std::array<rhi::PipelineHandle, 2> m_oitPipelines{}; // indexed by lit
+    rhi::PipelineHandle m_densityPipeline;
 
     Matrix4x4 m_view;
     uint32_t m_instanceCapacity = 0;

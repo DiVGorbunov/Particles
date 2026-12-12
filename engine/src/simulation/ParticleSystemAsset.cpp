@@ -51,6 +51,7 @@ RendererDesc& EmitterAsset::ChangeRendererType(const RendererType& type)
     changed->texture = renderer->texture;
     changed->intensity = renderer->intensity;
     changed->softFadeDistance = renderer->softFadeDistance;
+    changed->lit = renderer->lit;
     renderer = std::move(changed);
     return *renderer;
 }

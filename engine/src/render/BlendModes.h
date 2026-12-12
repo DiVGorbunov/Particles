@@ -3,6 +3,7 @@
 #include "particles/rhi/Descs.h"
 #include "particles/simulation/Renderers.h"
 #include "render/FrameConstants.h"
+#include "render/Lighting.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -56,13 +57,21 @@ constexpr rhi::DepthStencilState ToDepthState(BlendMode mode)
     return { .depthTestEnable = true, .depthWriteEnable = IsOpaque(mode), .depthCompare = rhi::CompareOp::LessEqual };
 }
 
-// The pixel shader a blend mode draws with.
+// The pixel shader a draw uses: the blend mode's (GetPixelShaderVariant), or one of the passes
+// that draw particles a second way (order-independent transparency, shadows).
 enum class PixelShaderVariant : uint8_t
 {
     Opaque,      // ALPHA_CUTOUT: discards pixels whose alpha is below 0.5, writes alpha 1
     Translucent, // SOFT_FADE: SoftFade() and the scene depth are available
     Distortion,  // SOFT_FADE and DISTORTION: writes a screen offset instead of a color
+    // SOFT_FADE and OIT: alpha-blended, into the two targets of weighted blended OIT (see
+    // kOitBlendState): output 0 is (rgb * a * w, a), output 1 is (a * w).
+    Oit,
+    // SHADOW_DENSITY: rendered from the sun, writes the density and its depth moments
+    // (d, d z, d z^2), added up (see render/Lighting.h).
+    ShadowDensity,
 };
+inline constexpr size_t kPixelShaderVariantCount = 5;
 
 constexpr PixelShaderVariant GetPixelShaderVariant(BlendMode mode)
 {
@@ -73,6 +82,36 @@ constexpr PixelShaderVariant GetPixelShaderVariant(BlendMode mode)
     default:                    return PixelShaderVariant::Translucent;
     }
 }
+
+// Whether the variant reads the scene depth (soft particles).
+constexpr bool UsesSceneDepth(PixelShaderVariant variant)
+{
+    return variant == PixelShaderVariant::Translucent || variant == PixelShaderVariant::Distortion ||
+           variant == PixelShaderVariant::Oit;
+}
+
+// Whether a draw of this variant can be lit (LIT: the lighting of render/Lighting.h).
+constexpr bool CanBeLit(PixelShaderVariant variant)
+{
+    return variant == PixelShaderVariant::Opaque || variant == PixelShaderVariant::Translucent ||
+           variant == PixelShaderVariant::Oit;
+}
+
+// Weighted blended OIT (McGuire and Bavoil, 2013) with one blend state for both targets: color
+// adds up, alpha multiplies by (1 - a). Target 0 is cleared to (0, 0, 0, 1): its rgb sums the
+// weighted colors, its alpha is the revealage (the share of the background still visible).
+// Target 1's red sums the weights; its alpha is not written by the shader (0 keeps it).
+inline constexpr rhi::BlendState kOitBlendState = {
+    true, rhi::BlendFactor::One, rhi::BlendFactor::One, rhi::BlendOp::Add,
+    rhi::BlendFactor::Zero, rhi::BlendFactor::OneMinusSrcAlpha, rhi::BlendOp::Add, rhi::ColorWrite::All,
+};
+inline constexpr rhi::Format kOitFormat = rhi::Format::RGBA16Float;
+
+// Particle shadows add up densities and their moments.
+inline constexpr rhi::BlendState kShadowDensityBlendState = {
+    true, rhi::BlendFactor::One, rhi::BlendFactor::One, rhi::BlendOp::Add,
+    rhi::BlendFactor::One, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::ColorWrite::All,
+};
 
 // GLSL ES 3.00 for the translucent variants: soft particles against the scene depth.
 inline constexpr std::string_view kSoftFadeGlsl = R"(
@@ -99,48 +138,61 @@ float SoftFade(float fadeDistance)
 )";
 
 // A GLSL ES 3.00 pixel shader from `body`: the source after the version line, the variant's
-// defines, FrameConstants and (translucent variants) kSoftFadeGlsl, all at high precision. The
-// body starts at medium precision and declares no default precision of its own.
-inline std::string MakePixelShaderSource(std::string_view body, PixelShaderVariant variant)
+// defines, FrameConstants, kSoftFadeGlsl (variants that read the scene depth) and, when `lit`,
+// LIT and kLightingGlsl, all at high precision. The body starts at medium precision and
+// declares no default precision of its own.
+inline std::string MakePixelShaderSource(std::string_view body, PixelShaderVariant variant, bool lit = false)
 {
     std::string source = "#version 300 es\n";
     switch (variant)
     {
-    case PixelShaderVariant::Opaque:      source += "#define ALPHA_CUTOUT\n"; break;
-    case PixelShaderVariant::Translucent: source += "#define SOFT_FADE\n"; break;
-    case PixelShaderVariant::Distortion:  source += "#define SOFT_FADE\n#define DISTORTION\n"; break;
+    case PixelShaderVariant::Opaque:        source += "#define ALPHA_CUTOUT\n"; break;
+    case PixelShaderVariant::Translucent:   source += "#define SOFT_FADE\n"; break;
+    case PixelShaderVariant::Distortion:    source += "#define SOFT_FADE\n#define DISTORTION\n"; break;
+    case PixelShaderVariant::Oit:           source += "#define SOFT_FADE\n#define OIT\n"; break;
+    case PixelShaderVariant::ShadowDensity: source += "#define SHADOW_DENSITY\n"; break;
+    }
+    lit = lit && CanBeLit(variant);
+    if (lit)
+    {
+        source += "#define LIT\n";
     }
     source += "precision highp float;\nprecision highp int;\n";
     source += PARTICLES_GLSL_FRAME_CONSTANTS;
-    if (variant != PixelShaderVariant::Opaque)
+    if (UsesSceneDepth(variant))
     {
         source += kSoftFadeGlsl;
+    }
+    if (lit)
+    {
+        source += kLightingGlsl;
     }
     source += "precision mediump float;\n";
     source += body;
     return source;
 }
 
-// The texture bindings of a pipeline: `own` (the type's textures) and, for translucent
-// variants, the scene depth.
+// The texture bindings of a pipeline: `own` (the type's textures), the scene depth for variants
+// that read it, and the lighting textures when lit.
 template <size_t N>
 struct PipelineTextures
 {
-    rhi::TextureBinding bindings[N + 1];
+    rhi::TextureBinding bindings[N + 1 + std::size(kLightingTextureBindings)];
     size_t count = 0;
 
     std::span<const rhi::TextureBinding> Get() const { return { bindings, count }; }
 };
 
 template <size_t N>
-PipelineTextures<N> MakePipelineTextures(const rhi::TextureBinding (&own)[N], BlendMode mode)
+PipelineTextures<N> MakePipelineTextures(const rhi::TextureBinding (&own)[N], PixelShaderVariant variant,
+                                         bool lit = false)
 {
     PipelineTextures<N> textures;
     for (const rhi::TextureBinding& binding : own)
     {
         textures.bindings[textures.count++] = binding;
     }
-    if (GetPixelShaderVariant(mode) != PixelShaderVariant::Opaque)
+    if (UsesSceneDepth(variant))
     {
         textures.bindings[textures.count++] = {
             .name = "uSceneDepth",
@@ -148,7 +200,41 @@ PipelineTextures<N> MakePipelineTextures(const rhi::TextureBinding (&own)[N], Bl
             .sampler = { .filter = rhi::Filter::Nearest, .address = rhi::AddressMode::Clamp },
         };
     }
+    if (lit && CanBeLit(variant))
+    {
+        for (const rhi::TextureBinding& binding : kLightingTextureBindings)
+        {
+            textures.bindings[textures.count++] = binding;
+        }
+    }
     return textures;
+}
+
+// The uniform blocks of a pipeline: `own` (FrameConstants and the type's blocks) and, when lit,
+// LightingConstants.
+template <size_t N>
+struct PipelineUniformBuffers
+{
+    rhi::UniformBufferBinding bindings[N + 1];
+    size_t count = 0;
+
+    std::span<const rhi::UniformBufferBinding> Get() const { return { bindings, count }; }
+};
+
+template <size_t N>
+PipelineUniformBuffers<N> MakePipelineUniformBuffers(const rhi::UniformBufferBinding (&own)[N],
+                                                     PixelShaderVariant variant, bool lit)
+{
+    PipelineUniformBuffers<N> buffers;
+    for (const rhi::UniformBufferBinding& binding : own)
+    {
+        buffers.bindings[buffers.count++] = binding;
+    }
+    if (lit && CanBeLit(variant))
+    {
+        buffers.bindings[buffers.count++] = { .name = "LightingConstants", .slot = kLightingSlot };
+    }
+    return buffers;
 }
 
 } // namespace particles

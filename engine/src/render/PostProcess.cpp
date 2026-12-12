@@ -4,6 +4,7 @@
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
 #include "particles/scene/CameraComponent.h"
+#include "render/BlendModes.h"
 #include "render/SceneTargets.h"
 
 #include <algorithm>
@@ -75,6 +76,25 @@ void main()
     color.r = texture(uSource, vUv + offset * 1.03).r;
     color.b = texture(uSource, vUv + offset * 0.97).b;
     outColor = color;
+}
+)";
+
+// Weighted blended OIT, resolved over the scene (see kOitBlendState): the weighted average of
+// the layers' colors covers the scene by (1 - revealage). Blended by OneMinusSrcAlpha / SrcAlpha.
+constexpr std::string_view kOitResolveBody = R"(
+uniform sampler2D uSource;  // rgb: sum of weighted colors, a: revealage
+uniform sampler2D uWeights; // r: sum of weights
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    vec4 accumulation = texelFetch(uSource, pixel, 0);
+    if (accumulation.a > 0.9999)
+    {
+        discard; // nothing in front of the scene here
+    }
+    float weight = texelFetch(uWeights, pixel, 0).r;
+    outColor = vec4(Finite(accumulation.rgb) / max(weight, 1e-5), accumulation.a);
 }
 )";
 
@@ -333,8 +353,9 @@ bool PostProcess::Init(rhi::IDevice& device)
     m_downsampleShader = createPixelShader("", kDownsampleBody, "PostBloomDownsamplePS");
     m_upsampleShader = createPixelShader("", kUpsampleBody, "PostBloomUpsamplePS");
     m_compositeShader = createPixelShader("", kCompositeBody, "PostCompositePS");
+    m_oitResolveShader = createPixelShader("", kOitResolveBody, "OitResolvePS");
     if (!m_constants || !m_vertexShader || !m_distortionShader || !m_prefilterShader || !m_downsampleShader ||
-        !m_upsampleShader || !m_compositeShader)
+        !m_upsampleShader || !m_compositeShader || !m_oitResolveShader)
     {
         Shutdown();
         return false;
@@ -372,11 +393,25 @@ bool PostProcess::Init(rhi::IDevice& device)
         { .name = "uSource", .slot = kSourceSlot, .sampler = kLinearClamp },
         { .name = "uBloomTexture", .slot = kSecondSlot, .sampler = kLinearClamp },
     };
-    // The distortion pass runs only where float targets are available (kDistortionFormat).
+    constexpr rhi::TextureBinding oitTextures[] = {
+        { .name = "uSource", .slot = kSourceSlot, .sampler = kNearestClamp },
+        { .name = "uWeights", .slot = kSecondSlot, .sampler = kNearestClamp },
+    };
+    // Distortion and OIT run only where float targets are available (kDistortionFormat, kOitFormat).
     if (device.GetCaps().floatRenderTargets)
     {
         m_distortionPipeline =
             createPipeline(m_distortionShader, distortionTextures, false, m_colorFormat, "PostDistortion");
+
+        rhi::PipelineDesc pipeline;
+        pipeline.vertexShader = m_vertexShader;
+        pipeline.pixelShader = m_oitResolveShader;
+        pipeline.textures = oitTextures;
+        pipeline.colorFormat = m_colorFormat;
+        pipeline.blend = { true, rhi::BlendFactor::OneMinusSrcAlpha, rhi::BlendFactor::SrcAlpha, rhi::BlendOp::Add,
+                           rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::ColorWrite::All };
+        pipeline.debugName = "OitResolve";
+        m_oitResolvePipeline = device.CreatePipeline(pipeline);
     }
     m_prefilterPipeline = createPipeline(m_prefilterShader, filterTextures, true, m_colorFormat, "PostBloomPrefilter");
     m_downsamplePipeline =
@@ -384,7 +419,8 @@ bool PostProcess::Init(rhi::IDevice& device)
     m_upsamplePipeline = createPipeline(m_upsampleShader, upsampleTextures, true, m_colorFormat, "PostBloomUpsample");
     m_compositePipeline = createPipeline(m_compositeShader, compositeTextures, true,
                                          device.GetSwapchainColorFormat(), "PostComposite");
-    if ((device.GetCaps().floatRenderTargets && !m_distortionPipeline) || !m_prefilterPipeline ||
+    if ((device.GetCaps().floatRenderTargets && (!m_distortionPipeline || !m_oitResolvePipeline)) ||
+        !m_prefilterPipeline ||
         !m_downsamplePipeline || !m_upsamplePipeline || !m_compositePipeline)
     {
         Shutdown();
@@ -401,13 +437,13 @@ void PostProcess::Shutdown()
     }
     DestroyTargets();
     for (rhi::PipelineHandle* pipeline : { &m_distortionPipeline, &m_prefilterPipeline, &m_downsamplePipeline,
-                                           &m_upsamplePipeline, &m_compositePipeline })
+                                           &m_upsamplePipeline, &m_compositePipeline, &m_oitResolvePipeline })
     {
         m_device->Destroy(*pipeline);
         *pipeline = {};
     }
     for (rhi::ShaderHandle* shader : { &m_vertexShader, &m_distortionShader, &m_prefilterShader, &m_downsampleShader,
-                                       &m_upsampleShader, &m_compositeShader })
+                                       &m_upsampleShader, &m_compositeShader, &m_oitResolveShader })
     {
         m_device->Destroy(*shader);
         *shader = {};
@@ -419,7 +455,8 @@ void PostProcess::Shutdown()
 
 void PostProcess::DestroyTargets()
 {
-    for (rhi::TextureHandle* texture : { &m_sceneColor, &m_sceneDepth, &m_depthCopy, &m_distortion, &m_distortedColor })
+    for (rhi::TextureHandle* texture : { &m_sceneColor, &m_sceneDepth, &m_depthCopy, &m_distortion, &m_distortedColor,
+                                         &m_oitAccumulation, &m_oitWeights })
     {
         m_device->Destroy(*texture);
         *texture = {};
@@ -465,6 +502,12 @@ bool PostProcess::Prepare(Extent2D extent)
         m_distortion = createTarget(extent.width, extent.height, kDistortionFormat, "DistortionBuffer");
         m_distortedColor = createTarget(extent.width, extent.height, m_colorFormat, "DistortedSceneColor");
         created = created && m_distortion && m_distortedColor;
+    }
+    if (m_oitResolvePipeline)
+    {
+        m_oitAccumulation = createTarget(extent.width, extent.height, kOitFormat, "OitAccumulation");
+        m_oitWeights = createTarget(extent.width, extent.height, kOitFormat, "OitWeights");
+        created = created && m_oitAccumulation && m_oitWeights;
     }
 
     // Bloom levels from half size down, while both sides stay at least kMinBloomSize.
@@ -513,6 +556,25 @@ void PostProcess::FullScreenPass(rhi::ICommandList& commands, rhi::TextureHandle
     commands.Draw(3);
     commands.EndRenderPass();
     ++m_passCount;
+}
+
+void PostProcess::ResolveOit(rhi::ICommandList& commands)
+{
+    if (!m_oitResolvePipeline || !m_oitAccumulation)
+    {
+        return;
+    }
+    const rhi::TextureHandle targets[] = { m_sceneColor };
+    commands.BeginRenderPass({
+        .colorTargets = targets,
+        .colorLoadOp = rhi::LoadOp::Load,
+        .debugName = "OitResolve",
+    });
+    commands.SetPipeline(m_oitResolvePipeline);
+    commands.SetTexture(kSourceSlot, m_oitAccumulation);
+    commands.SetTexture(kSecondSlot, m_oitWeights);
+    commands.Draw(3);
+    commands.EndRenderPass();
 }
 
 void PostProcess::Execute(rhi::ICommandList& commands, const PostProcessSettings& settings, bool distorted)

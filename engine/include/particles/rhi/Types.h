@@ -76,7 +76,7 @@ struct DeviceCaps
 inline constexpr uint32_t kMaxVertexBuffers = 8;
 inline constexpr uint32_t kMaxVertexAttributes = 16;
 inline constexpr uint32_t kMaxUniformBuffers = 8;
-inline constexpr uint32_t kMaxTextures = 8;
+inline constexpr uint32_t kMaxTextures = 16;
 inline constexpr uint32_t kMaxColorTargets = 4;
 
 // ---------------------------------------------------------------------------------------------

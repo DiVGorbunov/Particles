@@ -226,6 +226,26 @@ public:
     bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
 };
 
+// Particles that light their surroundings: each lit particle is a point light at its position
+// that reaches `radiusScale` times its size, colored by `color` (and by the particle color, when
+// `useParticleColor`, its alpha included). The renderer uses up to `maxLights` particles of the
+// emitter (spread evenly over them) and up to 32 lights of all CPU emitters together, the
+// strongest ones first; GPU emitters have 32 more. Changes no particle.
+class LightModule final : public UpdateModule
+{
+public:
+    Color color = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float intensity = 2.0f;
+    float radiusScale = 4.0f;
+    bool useParticleColor = true;
+    uint32_t maxLights = 8;
+
+    void Reflect(ParameterVisitor& visitor) override;
+    std::string_view GetTypeName() const override { return "Light"; }
+    void Update(ParticleData& particles, const UpdateContext& context) const override;
+    bool AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const override;
+};
+
 // Pushes particles with a vector field placed in the emitter, like Unreal's local vector field.
 // The field's box (VectorField::boundsMin..boundsMax, times `scale`) sits at `offset` and
 // `rotationDegrees` in emitter space and turns at `rotationRateDegrees` (Euler angles per

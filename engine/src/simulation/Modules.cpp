@@ -154,6 +154,11 @@ void DragModule::Update(ParticleData& particles, const UpdateContext& context) c
     }
 }
 
+void LightModule::Update(ParticleData& /*particles*/, const UpdateContext& /*context*/) const
+{
+    // The renderer reads the particles; nothing to change.
+}
+
 void SizeOverLifeModule::Update(ParticleData& particles, const UpdateContext& /*context*/) const
 {
     for (uint32_t i = 0; i < particles.count; ++i)
@@ -266,6 +271,22 @@ bool GravityModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateC
 bool DragModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& context) const
 {
     desc.damping *= std::exp(-std::max(drag, 0.0f) * context.deltaTime);
+    return true;
+}
+
+bool LightModule::AppendToGpuSimulation(GpuSimulationDesc& desc, const UpdateContext& /*context*/) const
+{
+    if (desc.light)
+    {
+        return false; // one light module per GPU emitter
+    }
+    desc.light = GpuParticleLight{
+        .color = color,
+        .intensity = intensity,
+        .radiusScale = radiusScale,
+        .useParticleColor = useParticleColor,
+        .maxLights = maxLights,
+    };
     return true;
 }
 
@@ -420,6 +441,15 @@ void DragModule::Reflect(ParameterVisitor& visitor)
     visitor.Float({ "drag", "Drag" }, drag, { 0.0f, 20.0f, 0.05f });
 }
 
+void LightModule::Reflect(ParameterVisitor& visitor)
+{
+    visitor.ColorValue({ "color", "Color" }, color);
+    visitor.Float({ "intensity", "Intensity" }, intensity, { 0.0f, 50.0f, 0.1f });
+    visitor.Float({ "radiusScale", "Radius (x size)" }, radiusScale, { 0.0f, 50.0f, 0.1f });
+    visitor.Bool({ "useParticleColor", "Use particle color" }, useParticleColor);
+    visitor.UInt({ "maxLights", "Max lights" }, maxLights, 1, 32);
+}
+
 void SizeOverLifeModule::Reflect(ParameterVisitor& visitor)
 {
     visitor.Curve({ "curve", "Size multiplier" }, curve, { 0.0f, 5.0f, 0.05f });
@@ -497,6 +527,7 @@ std::span<const ModuleType> GetModuleTypes()
         Describe<RotationOverLifeModule>("RotationOverLife"),
         Describe<SizeOverVelocityModule>("SizeOverVelocity"),
         Describe<VectorFieldModule>("VectorField"),
+        Describe<LightModule>("Light"),
     };
     return types;
 }

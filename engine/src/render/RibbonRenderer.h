@@ -32,7 +32,8 @@ public:
     void BeginFrame(const Matrix4x4& view) override;
     uint32_t Submit(const EmitterInstance& emitter, const Matrix4x4& systemToWorld, bool canExtendLastBatch) override;
     void Upload() override;
-    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch) override;
+    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch,
+                   ParticlePass pass) override;
 
     uint32_t GetParticleCount() const override { return m_particleCount; }
 

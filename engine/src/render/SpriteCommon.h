@@ -117,18 +117,25 @@ inline std::vector<uint8_t> BuildDefaultDistortionSprite()
     return pixels;
 }
 
-// GLSL ES 3.00: the clip-space position of one corner of a camera-facing sprite. Needs the
-// FrameConstants block. The quad is expanded in view space, so it always faces the camera; its
-// X axis follows the velocity as seen on the view plane (screen X without one), turned by
-// `rotation` (radians, counter-clockwise), and it is `stretch` times longer along it. Flying
-// towards or away from the camera foreshortens the stretch. `screenAxisX` receives the X axis
-// on screen (a unit vector, Y up).
+// GLSL ES 3.00: one corner of a camera-facing sprite. Needs the FrameConstants block. The quad
+// is expanded in view space, so it always faces the camera (or the sun, in the shadow pass,
+// whose FrameConstants are the sun's); its X axis follows the velocity as seen on the view plane
+// (screen X without one), turned by `rotation` (radians, counter-clockwise), and it is
+// `stretch` times longer along it. Flying towards or away from the camera foreshortens the
+// stretch. Lit sprites are shaded like a sphere bulging towards the camera: worldNormal.
 //
 // DistortionFrame: what the distortion pixel shader needs (vDistortion): the sprite's X axis on
 // screen and the UV shift of a unit offset, `strength` times the sprite's size at its depth.
 inline constexpr std::string_view kBillboardGlsl = R"(
-vec4 BillboardCorner(vec3 worldPosition, vec3 worldVelocity, float stretch, float rotation, float size, vec2 corner,
-                     out vec2 screenAxisX)
+struct Billboard
+{
+    vec4 clipPosition;
+    vec2 screenAxisX;   // the sprite's X axis on screen, a unit vector (Y up)
+    vec3 worldPosition; // of the corner
+    vec3 worldNormal;
+};
+
+Billboard MakeBillboard(vec3 worldPosition, vec3 worldVelocity, float stretch, float rotation, float size, vec2 corner)
 {
     vec4 viewPosition = uView * vec4(worldPosition, 1.0);
     vec3 viewVelocity = mat3(uView) * worldVelocity;
@@ -141,9 +148,19 @@ vec4 BillboardCorner(vec3 worldPosition, vec3 worldVelocity, float stretch, floa
     vec2 axisY = vec2(-axisX.y, axisX.x);
     float facing = speed > 1e-6 ? planarSpeed / speed : 0.0;
     float stretched = 1.0 + (stretch - 1.0) * facing;
-    viewPosition.xy += (axisX * (corner.x * stretched) + axisY * corner.y) * size;
-    screenAxisX = axisX;
-    return uProjection * viewPosition;
+    vec2 offset = (axisX * (corner.x * stretched) + axisY * corner.y) * size;
+    viewPosition.xy += offset;
+
+    // The view matrix is a rotation and a translation: its inverse rotation is the transpose.
+    mat3 viewToWorld = transpose(mat3(uView));
+    vec2 bulge = (axisX * corner.x + axisY * corner.y) * 2.0;
+
+    Billboard billboard;
+    billboard.clipPosition = uProjection * viewPosition;
+    billboard.screenAxisX = axisX;
+    billboard.worldPosition = worldPosition + viewToWorld * vec3(offset, 0.0);
+    billboard.worldNormal = viewToWorld * normalize(vec3(bulge * 0.8, 1.0));
+    return billboard;
 }
 
 vec4 DistortionFrame(vec3 worldPosition, vec2 screenAxisX, float size, float strength)
@@ -155,9 +172,10 @@ vec4 DistortionFrame(vec3 worldPosition, vec2 screenAxisX, float size, float str
 )";
 
 // Body of the sprite pixel shader (see MakePixelShaderSource): the texture times the particle
-// color (linear, times the intensity), cut out by alpha for opaque draws and faded near the
-// scene for translucent ones (soft particles). The distortion variant writes the screen UV
-// offset the sprite's texture asks for instead.
+// color (linear, times the intensity), lit (LIT), cut out by alpha for opaque draws and faded
+// near the scene for translucent ones (soft particles). The distortion variant writes the
+// screen UV offset the sprite's texture asks for instead, the shadow density one its optical
+// depth -ln(1 - alpha) (so that exp(-sum) is the product of the (1 - alpha) in front).
 inline constexpr std::string_view kSpritePixelShaderBody = R"(
 uniform sampler2D uSprite;
 
@@ -167,18 +185,34 @@ in vec4 vParams; // x: soft fade distance
 #ifdef DISTORTION
 in vec4 vDistortion; // xy: the sprite's X axis on screen, zw: UV shift of a unit offset
 #endif
+#ifdef LIT
+in highp vec3 vWorldPosition;
+in vec3 vWorldNormal;
+#endif
 
+#ifdef OIT
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outWeight;
+#else
 out vec4 outColor;
+#endif
 
 void main()
 {
     vec4 texel = texture(uSprite, vTexCoord);
-#ifdef DISTORTION
+#if defined(DISTORTION)
     vec2 local = (texel.rg * 255.0 - 128.0) / 127.0 * (texel.a * vColor.a * SoftFade(vParams.x));
     vec2 axisY = vec2(-vDistortion.y, vDistortion.x);
     outColor = vec4((vDistortion.xy * local.x + axisY * local.y) * vDistortion.zw, 0.0, 0.0);
+#elif defined(SHADOW_DENSITY)
+    float density = -log(1.0 - min(texel.a * vColor.a, 0.98));
+    highp float depth = gl_FragCoord.z;
+    outColor = vec4(density, density * depth, density * depth * depth, 0.0);
 #else
     vec4 color = texel * vColor;
+#ifdef LIT
+    color.rgb = ApplyFog(color.rgb * VolumeLight(vWorldPosition, normalize(vWorldNormal)), vWorldPosition);
+#endif
 #ifdef ALPHA_CUTOUT
     if (color.a < 0.5)
     {
@@ -188,7 +222,16 @@ void main()
 #else
     color.a *= SoftFade(vParams.x);
 #endif
+#ifdef OIT
+    // Weight (McGuire and Bavoil, eq. 7): nearer layers count more, so the average leans
+    // towards the front.
+    float z = LinearDepth(gl_FragCoord.z);
+    float weight = color.a * clamp(10.0 / (1e-5 + pow(z / 5.0, 2.0) + pow(z / 200.0, 6.0)), 1e-2, 300.0);
+    outColor = vec4(color.rgb * (color.a * weight), color.a);
+    outWeight = vec4(color.a * weight, 0.0, 0.0, 0.0);
+#else
     outColor = color;
+#endif
 #endif
 }
 )";

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "particles/scene/Lighting.h"
 #include "particles/scene/SceneObject.h"
 
 #include <memory>
@@ -36,6 +37,8 @@ public:
     // The camera the scene is rendered from: the first CameraComponent in creation order,
     // or nullptr when the scene has none.
     CameraComponent* FindCamera() const;
+
+    LightingSettings lighting;
 
 private:
     std::vector<std::unique_ptr<SceneObject>> m_objects;

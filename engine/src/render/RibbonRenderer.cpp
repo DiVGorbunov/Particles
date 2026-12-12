@@ -192,7 +192,7 @@ bool RibbonRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
             continue;
         }
         const std::string name = "Ribbons" + std::string(GetBlendModeName(mode));
-        const auto pipelineTextures = MakePipelineTextures(textureBindings, mode);
+        const auto pipelineTextures = MakePipelineTextures(textureBindings, GetPixelShaderVariant(mode));
         pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
         pipeline.textures = pipelineTextures.Get();
         pipeline.colorFormat = GetSceneTargetFormat(device.GetCaps(), mode);
@@ -405,9 +405,10 @@ void RibbonRenderer::Upload()
     m_device->UpdateBuffer(m_vertices, 0, m_vertexData.data(), vertexCount * sizeof(Vertex));
 }
 
-void RibbonRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex)
+void RibbonRenderer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex,
+                               ParticlePass pass)
 {
-    if (batchIndex >= m_batches.size())
+    if (batchIndex >= m_batches.size() || pass != ParticlePass::Scene)
     {
         return;
     }

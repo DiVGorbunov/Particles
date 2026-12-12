@@ -32,12 +32,13 @@ struct MeshInstance
 };
 static_assert(sizeof(MeshInstance) == 40, "MeshInstance is a vertex buffer element");
 
-// Draws meshes instanced and unlit: each pixel is the texture times the instance color. Shared
-// by the scene's static meshes and the mesh particles.
+// Draws meshes instanced: each pixel is the texture times the instance color, lit by the scene
+// (render/Lighting.h) when the batch is lit. Shared by the scene's static meshes (always lit) and
+// the mesh particles. Opaque batches can also be drawn into the sun's shadow map.
 //
 // Per frame: BeginFrame; Add the instances; then, inside the render pass, Upload once and draw
 // the batches (DrawBatch, or DrawAll for every batch in order). A batch is one draw call of one
-// mesh with one texture and blend mode, and sets all the state it draws with.
+// mesh with one texture, blend mode and lighting, and sets all the state it draws with.
 class MeshDrawer
 {
 public:
@@ -56,16 +57,19 @@ public:
     void BeginFrame();
     // Adds copies of `mesh` (nullptr: a unit cube) textured with `texture` (nullptr: the mesh's
     // own albedo, or white). With `canExtendLastBatch` they may join the last batch, if it draws
-    // the same mesh with the same texture and blend mode. Returns the batch that draws them, or
-    // kNoBatch if there is nothing to draw.
+    // the same mesh with the same texture, blend mode and lighting. Returns the batch that draws
+    // them, or kNoBatch if there is nothing to draw.
     uint32_t Add(const std::shared_ptr<const Mesh>& mesh, const std::shared_ptr<const Image>& texture,
-                 BlendMode blendMode, std::span<const MeshInstance> instances, bool canExtendLastBatch);
+                 BlendMode blendMode, bool lit, std::span<const MeshInstance> instances, bool canExtendLastBatch);
 
     // Uploads the frame's instances; once per frame, before any draw.
     void Upload();
-    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch);
-    // Upload, then every batch in the order they were added.
-    void DrawAll(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
+    // `shadowDepth`: into the shadow map (depth only, `frameConstants` are the sun's); only
+    // opaque batches draw there.
+    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch,
+                   bool shadowDepth = false);
+    // Every batch in the order they were added.
+    void DrawAll(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, bool shadowDepth = false);
 
     uint32_t GetBatchCount() const { return static_cast<uint32_t>(m_batches.size()); }
     uint32_t GetInstanceCount() const { return static_cast<uint32_t>(m_instanceData.size()); }
@@ -74,6 +78,7 @@ private:
     struct Batch
     {
         BlendMode blendMode = BlendMode::Opaque;
+        bool lit = false;
         GpuMesh mesh;
         rhi::TextureHandle texture;
         uint32_t firstInstance = 0;
@@ -90,9 +95,11 @@ private:
     rhi::TextureHandle m_whiteTexture;
     rhi::BufferHandle m_instances;
     rhi::ShaderHandle m_vertexShader;
-    rhi::ShaderHandle m_pixelShader;       // blended draws
-    rhi::ShaderHandle m_cutoutPixelShader; // opaque draws
-    std::array<rhi::PipelineHandle, kBlendModeCount> m_pipelines{}; // indexed by BlendMode
+    std::array<rhi::ShaderHandle, 2> m_pixelShaders{};       // blended draws, indexed by lit
+    std::array<rhi::ShaderHandle, 2> m_cutoutPixelShaders{}; // opaque draws
+    // Indexed by BlendMode, then lit.
+    std::array<std::array<rhi::PipelineHandle, 2>, kBlendModeCount> m_pipelines{};
+    rhi::PipelineHandle m_shadowPipeline;
 
     uint32_t m_instanceCapacity = 0;
     std::vector<MeshInstance> m_instanceData;

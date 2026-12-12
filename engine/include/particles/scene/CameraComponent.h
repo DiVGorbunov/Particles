@@ -34,6 +34,10 @@ struct PostProcessSettings
     float bloomScatter = 0.7f;  // 0: a tight glow, 1: a wide haze
     bool distortion = true;     // distortion particles bend the image
     float vignette = 0.25f;     // darkening towards the corners, 0..1
+    // Not a post effect, but a choice of how the camera's image is made: alpha-blended sprites
+    // blend by a weighted average (weighted blended OIT) instead of in drawing order, so they
+    // need no sorting and overlapping effects (and GPU particles) blend correctly.
+    bool orderIndependentTransparency = true;
 
     void Reflect(ParameterVisitor& visitor);
 };

@@ -43,6 +43,7 @@ void SpriteRendererDesc::Reflect(ParameterVisitor& visitor)
 {
     visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModeNames);
     visitor.Float({ "intensity", "Intensity (HDR)" }, intensity, kIntensityHint);
+    visitor.Bool({ "lit", "Lit" }, lit);
     visitor.Float({ "softFadeDistance", "Soft fade distance" }, softFadeDistance, kSoftFadeHint);
     visitor.Float({ "distortionStrength", "Distortion strength" }, distortionStrength, { -1.0f, 1.0f, 0.01f });
     visitor.Enum({ "alignment", "Alignment" }, alignment, kAlignmentNames);
@@ -71,6 +72,7 @@ void MeshRendererDesc::Reflect(ParameterVisitor& visitor)
 {
     visitor.Enum({ "blendMode", "Blend mode" }, blendMode, kBlendModesWithoutDistortion);
     visitor.Float({ "intensity", "Intensity (HDR)" }, intensity, kIntensityHint);
+    visitor.Bool({ "lit", "Lit" }, lit);
     visitor.MeshValue({ "mesh", "Mesh" }, mesh);
     visitor.Texture({ "texture", "Texture" }, texture);
     visitor.Enum({ "alignment", "Alignment" }, alignment, kMeshAlignmentNames);

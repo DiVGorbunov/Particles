@@ -32,6 +32,7 @@ add_library(particles_engine STATIC
     include/particles/rhi/Types.h
     include/particles/scene/CameraComponent.h
     include/particles/scene/Component.h
+    include/particles/scene/Lighting.h
     include/particles/scene/MeshComponent.h
     include/particles/scene/ParticleSystemComponent.h
     include/particles/scene/Scene.h
@@ -65,6 +66,7 @@ add_library(particles_engine STATIC
     src/render/GpuParticleRenderer.h
     src/render/GridRenderer.cpp
     src/render/GridRenderer.h
+    src/render/Lighting.h
     src/render/MeshDrawer.cpp
     src/render/MeshDrawer.h
     src/render/MeshParticleRenderer.cpp
@@ -84,6 +86,7 @@ add_library(particles_engine STATIC
     src/render/SpriteRenderer.h
 
     src/scene/CameraComponent.cpp
+    src/scene/Lighting.cpp
     src/scene/ParticleSystemComponent.cpp
     src/scene/Scene.cpp
 

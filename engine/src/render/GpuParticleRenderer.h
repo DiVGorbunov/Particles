@@ -27,8 +27,10 @@ struct GpuEmitterState;
 // quad per used slot: the vertex shader reads its particle from the textures, hides dead slots
 // and applies size, colour, stretch and flipbook frame from the particle's age.
 //
-// Particles are drawn in slot order, not sorted, so alpha-blended GPU emitters may blend in the
-// wrong order. Rendering into float textures needs DeviceCaps::floatRenderTargets; without it
+// Particles are drawn in slot order, not sorted: alpha-blended GPU emitters blend correctly with
+// order-independent transparency (ParticlePass::Oit), else in slot order. Emitters with a Light
+// module write some of their particles into a light texture after the simulation (see
+// render/Lighting.h). Rendering into float textures needs DeviceCaps::floatRenderTargets; without it
 // GPU emitters are not drawn.
 class GpuParticleRenderer final : public ParticleTypeRenderer
 {
@@ -50,7 +52,14 @@ public:
     // Submit and outside any render pass. Releases the storage of emitters not submitted.
     void Simulate(rhi::ICommandList& commands);
     void Upload() override {}
-    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch) override;
+    void DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batch,
+                   ParticlePass pass) override;
+    bool SupportsPass(ParticlePass pass) const override { return pass != ParticlePass::ShadowDepth; }
+
+    // The lights of GPU emitters with a Light module, written by Simulate (see render/Lighting.h);
+    // null where GPU particles are not supported. GetLightCount() columns are used.
+    rhi::TextureHandle GetLightTexture() const { return m_lightTexture; }
+    uint32_t GetLightCount() const { return m_lightCount; }
 
     uint32_t GetParticleCount() const override { return m_particleCount; }
     // Simulate and spawn passes run this frame.
@@ -63,6 +72,7 @@ private:
     {
         Storage* storage = nullptr;
         BlendMode blendMode = BlendMode::Additive;
+        bool lit = false;
         rhi::TextureHandle texture;
     };
 
@@ -87,10 +97,19 @@ private:
     rhi::ShaderHandle m_spawnVertexShader;
     rhi::ShaderHandle m_spawnPixelShader;
     rhi::ShaderHandle m_drawVertexShader;
-    std::array<rhi::ShaderHandle, 3> m_drawPixelShaders{}; // indexed by PixelShaderVariant
+    // Indexed by PixelShaderVariant, then lit.
+    std::array<std::array<rhi::ShaderHandle, 2>, kPixelShaderVariantCount> m_drawPixelShaders{};
+    rhi::ShaderHandle m_lightVertexShader;
+    rhi::ShaderHandle m_lightPixelShader;
     rhi::PipelineHandle m_simulatePipeline;
     rhi::PipelineHandle m_spawnPipeline;
-    std::array<rhi::PipelineHandle, kBlendModeCount> m_drawPipelines{}; // indexed by BlendMode
+    rhi::PipelineHandle m_lightPipeline;
+    // Indexed by BlendMode, then lit.
+    std::array<std::array<rhi::PipelineHandle, 2>, kBlendModeCount> m_drawPipelines{};
+    std::array<rhi::PipelineHandle, 2> m_oitPipelines{}; // indexed by lit
+    rhi::PipelineHandle m_densityPipeline;
+    rhi::TextureHandle m_lightTexture;
+    uint32_t m_lightCount = 0;
 
     std::vector<std::unique_ptr<Storage>> m_storages;
     std::vector<Batch> m_batches;

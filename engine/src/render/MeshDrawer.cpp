@@ -4,6 +4,7 @@
 #include "particles/rhi/CommandList.h"
 #include "particles/rhi/Device.h"
 #include "render/FrameConstants.h"
+#include "render/Lighting.h"
 #include "render/SceneTargets.h"
 
 #include <algorithm>
@@ -22,9 +23,12 @@ layout(location = 2) in vec4 aPlacement; // xyz: world position, w: uniform scal
 layout(location = 3) in vec4 aRotation;  // unit quaternion (x, y, z, w): mesh -> world
 layout(location = 4) in vec4 aColor;     // sRGB
 layout(location = 5) in float aIntensity;
+layout(location = 6) in vec3 aNormal;    // mesh space
 
 out vec2 vTexCoord;
 out vec4 vColor;
+out vec3 vWorldPosition;
+out vec3 vWorldNormal;
 
 vec3 Rotate(vec4 q, vec3 v)
 {
@@ -36,24 +40,35 @@ void main()
 {
     vec3 worldPosition = aPlacement.xyz + Rotate(aRotation, aPosition * aPlacement.w);
     gl_Position = uProjection * (uView * vec4(worldPosition, 1.0));
+    vWorldPosition = worldPosition;
+    vWorldNormal = Rotate(aRotation, aNormal); // the scale is uniform
     vTexCoord = aTexCoord;
     vColor = vec4(SrgbToLinear(aColor.rgb) * aIntensity, aColor.a);
 }
 )";
 
 // See MakePixelShaderSource. Meshes are not faded near the scene (their pipelines do not bind
-// the scene depth).
+// the scene depth). Lit ones are lit as solid surfaces (SurfaceLight).
 constexpr const char* kPixelShaderBody = R"(
 uniform sampler2D uAlbedo;
 
 in vec2 vTexCoord;
 in vec4 vColor;
+#ifdef LIT
+in highp vec3 vWorldPosition;
+in vec3 vWorldNormal;
+#endif
 
 out vec4 outColor;
 
 void main()
 {
     vec4 color = texture(uAlbedo, vTexCoord) * vColor;
+#ifdef LIT
+    // Faces seen from behind (open meshes) are lit from their visible side.
+    vec3 normal = normalize(vWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+    color.rgb = ApplyFog(color.rgb * SurfaceLight(vWorldPosition, normal), vWorldPosition);
+#endif
 #ifdef ALPHA_CUTOUT
     if (color.a < 0.5)
     {
@@ -92,10 +107,10 @@ std::shared_ptr<const Mesh> BuildCube()
         const Float3 center = face.normal * 0.5f;
         const Float3 right = face.right * 0.5f;
         const Float3 up = face.up * 0.5f;
-        cube->vertices.push_back({ center - right - up, 0.0f, 1.0f });
-        cube->vertices.push_back({ center + right - up, 1.0f, 1.0f });
-        cube->vertices.push_back({ center + right + up, 1.0f, 0.0f });
-        cube->vertices.push_back({ center - right + up, 0.0f, 0.0f });
+        cube->vertices.push_back({ center - right - up, 0.0f, 1.0f, face.normal });
+        cube->vertices.push_back({ center + right - up, 1.0f, 1.0f, face.normal });
+        cube->vertices.push_back({ center + right + up, 1.0f, 0.0f, face.normal });
+        cube->vertices.push_back({ center - right + up, 0.0f, 0.0f, face.normal });
         for (const uint32_t corner : { 0u, 1u, 2u, 0u, 2u, 3u })
         {
             cube->indices.push_back(first + corner);
@@ -131,21 +146,25 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
         .source = kVertexShaderSource,
         .debugName = m_debugName + "VS",
     });
-    const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Translucent);
-    m_pixelShader = device.CreateShader({
-        .stage = rhi::ShaderStage::Pixel,
-        .source = pixelShader,
-        .debugName = m_debugName + "PS",
-    });
-    const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Opaque);
-    m_cutoutPixelShader = device.CreateShader({
-        .stage = rhi::ShaderStage::Pixel,
-        .source = cutoutPixelShader,
-        .debugName = m_debugName + "CutoutPS",
-    });
+    bool shadersCreated = true;
+    for (const bool lit : { false, true })
+    {
+        const std::string pixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Translucent, lit);
+        m_pixelShaders[lit] = device.CreateShader({
+            .stage = rhi::ShaderStage::Pixel,
+            .source = pixelShader,
+            .debugName = m_debugName + (lit ? "LitPS" : "PS"),
+        });
+        const std::string cutoutPixelShader = MakePixelShaderSource(kPixelShaderBody, PixelShaderVariant::Opaque, lit);
+        m_cutoutPixelShaders[lit] = device.CreateShader({
+            .stage = rhi::ShaderStage::Pixel,
+            .source = cutoutPixelShader,
+            .debugName = m_debugName + (lit ? "LitCutoutPS" : "CutoutPS"),
+        });
+        shadersCreated = shadersCreated && m_pixelShaders[lit] && m_cutoutPixelShaders[lit];
+    }
 
-    if (!m_whiteTexture || !m_vertexShader || !m_pixelShader || !m_cutoutPixelShader ||
-        !EnsureInstanceCapacity(kInitialInstanceCapacity))
+    if (!m_whiteTexture || !m_vertexShader || !shadersCreated || !EnsureInstanceCapacity(kInitialInstanceCapacity))
     {
         Shutdown();
         return false;
@@ -162,6 +181,7 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
         { .location = 3, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(MeshInstance, rotation) },
         { .location = 4, .format = rhi::Format::RGBA8Unorm, .bufferSlot = 1, .offset = offsetof(MeshInstance, color) },
         { .location = 5, .format = rhi::Format::R32Float, .bufferSlot = 1, .offset = offsetof(MeshInstance, intensity) },
+        { .location = 6, .format = rhi::Format::RGB32Float, .bufferSlot = 0, .offset = offsetof(MeshVertex, normal) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
         { .name = "FrameConstants", .slot = kFrameConstantsSlot },
@@ -176,8 +196,6 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
     pipeline.vertexShader = m_vertexShader;
     pipeline.vertexBuffers = vertexBuffers;
     pipeline.vertexAttributes = vertexAttributes;
-    pipeline.uniformBuffers = uniformBuffers;
-    pipeline.textures = textures;
     pipeline.topology = rhi::PrimitiveTopology::TriangleList;
     // Closed meshes: their back faces are hidden, also when blended.
     pipeline.rasterizer = { .cullMode = rhi::CullMode::Back, .frontFace = rhi::FrontFace::CounterClockwise };
@@ -190,18 +208,46 @@ bool MeshDrawer::Init(rhi::IDevice& device, GpuAssetCache& assets, std::string_v
         {
             continue; // not supported
         }
-        const std::string name = m_debugName + std::string(GetBlendModeName(mode));
-        pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShader : m_pixelShader;
-        pipeline.blend = ToBlendState(mode);
-        pipeline.depthStencil = ToDepthState(mode);
-        pipeline.debugName = name;
-        rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)];
-        handle = device.CreatePipeline(pipeline);
-        if (!handle)
+        for (const bool lit : { false, true })
         {
-            Shutdown();
-            return false;
+            const PixelShaderVariant variant = IsOpaque(mode) ? PixelShaderVariant::Opaque : PixelShaderVariant::Translucent;
+            // The pixel shader is never faded, so translucent meshes do not read the scene depth.
+            const auto pipelineTextures = MakePipelineTextures(textures, PixelShaderVariant::Opaque, lit);
+            const auto pipelineBuffers = MakePipelineUniformBuffers(uniformBuffers, variant, lit);
+            const std::string name = m_debugName + (lit ? "Lit" : "") + std::string(GetBlendModeName(mode));
+            pipeline.pixelShader = IsOpaque(mode) ? m_cutoutPixelShaders[lit] : m_pixelShaders[lit];
+            pipeline.textures = pipelineTextures.Get();
+            pipeline.uniformBuffers = pipelineBuffers.Get();
+            pipeline.blend = ToBlendState(mode);
+            pipeline.depthStencil = ToDepthState(mode);
+            pipeline.debugName = name;
+            rhi::PipelineHandle& handle = m_pipelines[static_cast<size_t>(mode)][lit];
+            handle = device.CreatePipeline(pipeline);
+            if (!handle)
+            {
+                Shutdown();
+                return false;
+            }
         }
+    }
+
+    // Shadow map: depth only, seen from the sun; both sides, so thin and open meshes cast too
+    // (receivers offset their lookup along the normal against acne).
+    pipeline.pixelShader = m_cutoutPixelShaders[0];
+    pipeline.textures = textures;
+    pipeline.uniformBuffers = uniformBuffers;
+    pipeline.rasterizer = { .cullMode = rhi::CullMode::None };
+    pipeline.colorFormat = rhi::Format::Unknown;
+    pipeline.depthFormat = kShadowDepthFormat;
+    pipeline.blend = rhi::BlendState::Opaque();
+    pipeline.depthStencil = { .depthTestEnable = true, .depthWriteEnable = true, .depthCompare = rhi::CompareOp::Less };
+    const std::string shadowName = m_debugName + "ShadowDepth";
+    pipeline.debugName = shadowName;
+    m_shadowPipeline = device.CreatePipeline(pipeline);
+    if (!m_shadowPipeline)
+    {
+        Shutdown();
+        return false;
     }
     return true;
 }
@@ -213,20 +259,28 @@ void MeshDrawer::Shutdown()
         return;
     }
 
-    for (rhi::PipelineHandle& pipeline : m_pipelines)
+    for (auto& pipelines : m_pipelines)
     {
-        m_device->Destroy(pipeline);
-        pipeline = {};
+        for (rhi::PipelineHandle& pipeline : pipelines)
+        {
+            m_device->Destroy(pipeline);
+            pipeline = {};
+        }
     }
+    m_device->Destroy(m_shadowPipeline);
+    m_shadowPipeline = {};
     m_device->Destroy(m_vertexShader);
-    m_device->Destroy(m_pixelShader);
-    m_device->Destroy(m_cutoutPixelShader);
+    for (const bool lit : { false, true })
+    {
+        m_device->Destroy(m_pixelShaders[lit]);
+        m_device->Destroy(m_cutoutPixelShaders[lit]);
+        m_pixelShaders[lit] = {};
+        m_cutoutPixelShaders[lit] = {};
+    }
     m_device->Destroy(m_whiteTexture);
     m_device->Destroy(m_instances);
 
     m_vertexShader = {};
-    m_pixelShader = {};
-    m_cutoutPixelShader = {};
     m_whiteTexture = {};
     m_instances = {};
     m_instanceCapacity = 0;
@@ -244,7 +298,8 @@ void MeshDrawer::BeginFrame()
 }
 
 uint32_t MeshDrawer::Add(const std::shared_ptr<const Mesh>& mesh, const std::shared_ptr<const Image>& texture,
-                         BlendMode blendMode, std::span<const MeshInstance> instances, bool canExtendLastBatch)
+                         BlendMode blendMode, bool lit, std::span<const MeshInstance> instances,
+                         bool canExtendLastBatch)
 {
     if (instances.empty() || m_device == nullptr || blendMode == BlendMode::Distortion)
     {
@@ -279,13 +334,14 @@ uint32_t MeshDrawer::Add(const std::shared_ptr<const Mesh>& mesh, const std::sha
     if (canExtendLastBatch && !m_batches.empty())
     {
         Batch& last = m_batches.back();
-        if (last.blendMode == blendMode && last.mesh.vertices == buffers.vertices && last.texture == textureHandle)
+        if (last.blendMode == blendMode && last.lit == lit && last.mesh.vertices == buffers.vertices &&
+            last.texture == textureHandle)
         {
             last.instanceCount += count;
             return static_cast<uint32_t>(m_batches.size() - 1);
         }
     }
-    m_batches.push_back({ blendMode, buffers, textureHandle, firstInstance, count });
+    m_batches.push_back({ blendMode, lit, buffers, textureHandle, firstInstance, count });
     return static_cast<uint32_t>(m_batches.size() - 1);
 }
 
@@ -304,14 +360,19 @@ void MeshDrawer::Upload()
     m_device->UpdateBuffer(m_instances, 0, m_instanceData.data(), instanceCount * sizeof(MeshInstance));
 }
 
-void MeshDrawer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex)
+void MeshDrawer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, uint32_t batchIndex,
+                           bool shadowDepth)
 {
     if (batchIndex >= m_batches.size())
     {
         return;
     }
     const Batch& batch = m_batches[batchIndex];
-    commands.SetPipeline(m_pipelines[static_cast<size_t>(batch.blendMode)]);
+    if (shadowDepth && !IsOpaque(batch.blendMode))
+    {
+        return; // only solid meshes cast shadows
+    }
+    commands.SetPipeline(shadowDepth ? m_shadowPipeline : m_pipelines[static_cast<size_t>(batch.blendMode)][batch.lit]);
     commands.SetUniformBuffer(kFrameConstantsSlot, frameConstants, 0, sizeof(FrameConstants));
     commands.SetTexture(kAlbedoTextureSlot, batch.texture);
     commands.SetVertexBuffer(0, batch.mesh.vertices);
@@ -321,12 +382,11 @@ void MeshDrawer::DrawBatch(rhi::ICommandList& commands, rhi::BufferHandle frameC
     commands.DrawIndexed(batch.mesh.indexCount, batch.instanceCount);
 }
 
-void MeshDrawer::DrawAll(rhi::ICommandList& commands, rhi::BufferHandle frameConstants)
+void MeshDrawer::DrawAll(rhi::ICommandList& commands, rhi::BufferHandle frameConstants, bool shadowDepth)
 {
-    Upload();
     for (uint32_t batch = 0; batch < m_batches.size(); ++batch)
     {
-        DrawBatch(commands, frameConstants, batch);
+        DrawBatch(commands, frameConstants, batch, shadowDepth);
     }
 }
 

@@ -61,6 +61,11 @@ public:
     // Soft particles (translucent sprites and ribbons): over this distance in front of opaque
     // geometry a particle fades out, so it meets the geometry without a hard edge. 0: off.
     float softFadeDistance = 0.0f;
+    // Lit by the scene (LightingSettings): the sun with its shadows, the ambient light and
+    // particle lights, instead of shown at full brightness; for smoke, dust and solid debris.
+    // Sprites are shaded like soft spheres, and alpha-blended lit sprites cast soft shadows.
+    // Sprites (CPU and GPU) and meshes; ribbons are never lit.
+    bool lit = false;
 
 protected:
     // A desc is copied only as its own type: through the base it would slice.

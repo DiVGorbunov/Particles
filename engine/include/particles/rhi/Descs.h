@@ -182,7 +182,8 @@ struct PipelineDesc
 // A texture cannot be read by a pass that renders into it: copy it first (CopyTexture).
 struct RenderPassDesc
 {
-    std::span<const TextureHandle> colorTargets; // empty: the swapchain
+    // Empty: the swapchain, unless there is a depth target (a depth-only pass, e.g. a shadow map).
+    std::span<const TextureHandle> colorTargets;
     LoadOp colorLoadOp = LoadOp::Clear;          // applies to every color target
     Color clearColor{};
     TextureHandle depthTarget{};        // texture targets only; null: no depth

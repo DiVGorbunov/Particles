@@ -47,6 +47,12 @@ public:
     rhi::TextureHandle GetDepthCopy() const { return m_depthCopy; }
     // Null where the device cannot render into float textures (no distortion then).
     rhi::TextureHandle GetDistortion() const { return m_distortion; }
+    // The two targets of weighted blended OIT (kOitBlendState); null without float targets.
+    rhi::TextureHandle GetOitAccumulation() const { return m_oitAccumulation; }
+    rhi::TextureHandle GetOitWeights() const { return m_oitWeights; }
+
+    // Blends what the OIT targets hold over the scene color; outside render passes.
+    void ResolveOit(rhi::ICommandList& commands);
 
     // Outside render passes. `distorted`: the distortion buffer holds this frame's offsets.
     void Execute(rhi::ICommandList& commands, const PostProcessSettings& settings, bool distorted);
@@ -70,6 +76,8 @@ private:
     rhi::TextureHandle m_depthCopy;
     rhi::TextureHandle m_distortion;
     rhi::TextureHandle m_distortedColor; // the scene color after distortion
+    rhi::TextureHandle m_oitAccumulation;
+    rhi::TextureHandle m_oitWeights;
     std::array<rhi::TextureHandle, kMaxBloomLevels> m_bloomDown{};
     std::array<rhi::TextureHandle, kMaxBloomLevels> m_bloomUp{}; // the last level has none
     uint32_t m_bloomLevels = 0;
@@ -81,11 +89,13 @@ private:
     rhi::ShaderHandle m_downsampleShader;
     rhi::ShaderHandle m_upsampleShader;
     rhi::ShaderHandle m_compositeShader;
+    rhi::ShaderHandle m_oitResolveShader;
     rhi::PipelineHandle m_distortionPipeline;
     rhi::PipelineHandle m_prefilterPipeline;
     rhi::PipelineHandle m_downsamplePipeline;
     rhi::PipelineHandle m_upsamplePipeline;
     rhi::PipelineHandle m_compositePipeline;
+    rhi::PipelineHandle m_oitResolvePipeline;
 
     uint32_t m_passCount = 0;
 };

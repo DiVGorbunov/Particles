@@ -29,8 +29,9 @@ engine/include/particles/   public API
                ColorGradient, FloatRange), Image, Mesh, Transform, Fbx, VectorField, Xml, Log, Base64
   rhi/         Types.h (Format, enums, IsDepthFormat), Descs.h (BufferDesc, TextureDesc,
                PipelineDesc, RenderPassDesc), Device.h (IDevice, DeviceCaps), CommandList.h, Handle.h
-  scene/       Scene, SceneObject (transform + hierarchy), CameraComponent (+ PostProcessSettings,
-               Tonemapper), ParticleSystemComponent, MeshComponent
+  scene/       Scene (+ `lighting`), SceneObject (transform + hierarchy), CameraComponent
+               (+ PostProcessSettings, Tonemapper, OIT switch), Lighting.h (LightingSettings: sun,
+               ambient, shadows, fog), ParticleSystemComponent, MeshComponent
   simulation/  ParticleSystemAsset/EmitterAsset, EmitterModule (base classes per stage),
                Modules.h (all module classes + GetModuleTypes registry), Renderers.h (RendererDesc
                types + BlendMode), Parameters.h (ParameterVisitor reflection), ParticleData (SoA),
@@ -44,16 +45,24 @@ engine/src/
                PostProcess.*     scene targets, distortion apply, bloom chain, tonemap composite
                SceneTargets.h    scene color/depth/distortion formats
                FrameConstants.h  per-frame UBO + shared GLSL (PARTICLES_GLSL_FRAME_CONSTANTS / _COLOR)
-               BlendModes.h      BlendMode → blend state, pixel-shader variants, soft-fade GLSL,
-                                 MakePixelShaderSource, MakePipelineTextures (adds scene depth)
+               Lighting.h        LightingConstants UBO (slot 2), texture slots 8-10, shadow formats,
+                                 kLightingGlsl (SunShadow, ParticleTransmittance, PointLight,
+                                 SurfaceLight, VolumeLight, ApplyFog)
+               BlendModes.h      BlendMode → blend state, PixelShaderVariant (Opaque, Translucent,
+                                 Distortion, Oit, ShadowDensity) + LIT define, OIT/density blend
+                                 states, MakePixelShaderSource, MakePipelineTextures/UniformBuffers
+                                 (add scene depth, lighting block and lighting textures)
                SpriteCommon.h    shared sprite GLSL (billboarding, DistortionFrame, PS body),
                                  default dot / distortion-ring textures
                ParticleRenderer.*      dispatches emitters to type renderers; opaque /
-                                       translucent / distortion draw lists
-               ParticleTypeRenderer.h  interface: BeginFrame, Submit, Upload, DrawBatch
+                                       translucent / OIT / distortion / shadow-depth /
+                                       shadow-density draw lists; collects CPU particle lights
+               ParticleTypeRenderer.h  interface: BeginFrame, Submit, Upload, SupportsPass,
+                                       DrawBatch(..., ParticlePass)
                SpriteRenderer.*  RibbonRenderer.*  MeshParticleRenderer.* (+ MeshDrawer.*)
-               GpuParticleRenderer.*   GPU sim (state in float textures, render-pass "compute")
-                                       and drawing of GPU emitters (always sprites)
+               GpuParticleRenderer.*   GPU sim (state in float textures, render-pass "compute"),
+                                       GPU particle lights (32x2 RGBA32F texture) and drawing of
+                                       GPU emitters (always sprites)
                GpuAssetCache.*   GPU copies of Image (sRGB or Linear), Mesh, VectorField
                GridRenderer.cpp  reference grid
   rhi/webgl/   WebGLDevice (resources, framebuffer cache, caps), WebGLCommandList, WebGLResources.h
@@ -68,14 +77,23 @@ editor/assets/  textures/*.png, models/*.fbx (made by tools/make-demo-models.py 
 
 ## How a frame is drawn (Renderer::RenderFrame)
 
-1. GPU particle simulation passes (into their own state textures).
-2. **Opaque** pass into HDR scene color (RGBA16F, RGBA8 fallback) + D24S8 depth: scene meshes,
-   opaque particles. Clear color is converted to linear on the CPU.
-3. `CopyTexture` depth → depthCopy, bound at `kSceneDepthSlot` (7) for the rest of the frame.
-4. **Translucent** pass: grid (after the copy, so particles don't soft-fade against it), translucent
-   particles (soft fade reads depthCopy).
-5. **Distortion** pass (only if any emitter uses it): signed UV offsets, additive, into RGBA16F.
-6. **PostProcess::Execute** → swapchain: distortion apply → bloom (prefilter + down/up chain) →
+1. GPU particle simulation passes (into their own state textures), then the GPU light pass.
+   CPU particle lights are collected (32 strongest kept).
+2. `ComputeLighting` fits the sun shadow camera (a second FrameConstants buffer, so the normal
+   sprite/mesh vertex shaders render from the sun) and fills LightingConstants. **Shadow depth**
+   pass (depth-only D32F 2048²: opaque meshes + mesh particles), **shadow density** pass (RGBA16F
+   512²: lit alpha-blended sprites add density moments).
+3. Lighting UBO (slot 2) and textures (8 shadow depth, 9 density, 10 GPU lights; a black 1x1 when
+   missing) are bound for the rest of the frame.
+4. **Opaque** pass into HDR scene color (RGBA16F, RGBA8 fallback) + D24S8 depth: scene meshes (lit),
+   opaque particles. Clear color is converted to linear on the CPU (it is also the fog color).
+5. `CopyTexture` depth → depthCopy, bound at `kSceneDepthSlot` (7) for the rest of the frame.
+6. **Translucent** pass: grid (after the copy, so particles don't soft-fade against it), translucent
+   particles (soft fade reads depthCopy). With OIT on, alpha-blended sprites are not here.
+7. **OIT** pass (weighted blended, two RGBA16F targets) + resolve over scene color
+   (`PostProcess::ResolveOit`).
+8. **Distortion** pass (only if any emitter uses it): signed UV offsets, additive, into RGBA16F.
+9. **PostProcess::Execute** → swapchain: distortion apply → bloom (prefilter + down/up chain) →
    composite (exposure, tonemapper AgX default / ACES / Neutral / None, vignette, sRGB, dither).
    Settings: `CameraComponent::postProcess`.
 
@@ -90,6 +108,13 @@ Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear w
   Editor and XML pick it up automatically. For GPU emitters an Update module must implement
   `AppendToGpuSimulation` (and GpuParticleRenderer's update shader must support the op), otherwise it is
   skipped with a log line.
+- **Lit renderers:** `RendererDesc::lit` (sprites and meshes reflect it). A type renderer keeps
+  shaders/pipelines per `[variant or blend][lit]`, builds the PS with `MakePixelShaderSource(body,
+  variant, lit)` and pipelines with `MakePipelineTextures/UniformBuffers(..., lit)`; the PS body
+  calls `SurfaceLight` / `VolumeLight` + `ApplyFog` under `#ifdef LIT` and needs world position and
+  normal varyings. New pass support: `SupportsPass` + a branch in `DrawBatch`.
+- **Particle lights:** `LightModule` (Update, does nothing on the CPU; `ParticleRenderer::CollectLights`
+  reads it; on GPU it sets `GpuSimulationDesc::light`).
 - **New renderer parameter:** field on the `RendererDesc` subclass in `Renderers.h`, add to its `Reflect`
   in `Renderers.cpp`; copy shared fields in `ChangeRendererType`. Then feed it to the type renderer
   (instance/vertex data or a uniform) — CPU and GPU paths are separate (`SpriteRenderer` vs
@@ -119,6 +144,8 @@ Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear w
   `-Wmissing-designated-field-initializers` fires at every `{ .x = ... }` site.
 - Handles have `explicit operator bool`: use `static_cast<bool>(handle)`.
 - Distortion is sprite-only (CPU and GPU); ribbons/meshes skip it (`SupportsDistortion()`).
+- Shadow-map texture slots 8-10 need `rhi::kMaxTextures` = 16. A pipeline that reads lighting must
+  list the lighting block and textures (`MakePipeline*` with lit/variant), or the bind is missing.
 - Coordinates: +Y up, right-handed, clip depth [-1,1] on WebGL (`DeviceCaps::clipSpaceDepthZeroToOne`).
   Texture row 0 is the top.
 
