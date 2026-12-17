@@ -2,6 +2,7 @@
 
 #include "particles/core/Math.h"
 #include "particles/rhi/Handle.h"
+#include "render/GizmoRenderer.h"
 #include "render/GpuAssetCache.h"
 #include "render/GridRenderer.h"
 #include "render/MeshDrawer.h"
@@ -39,6 +40,7 @@ struct RenderStats
 //   6. OIT: alpha-blended sprites into the OIT targets, then resolved over the scene.
 //   7. Distortion particles, into the distortion buffer.
 //   8. Post-processing (the camera's settings) into the swapchain.
+//   9. The editor's move gizmo, when shown, over the finished image.
 // Colors are given as the editor shows them (sRGB) and turned linear for lighting-correct
 // blending.
 class Renderer
@@ -74,6 +76,7 @@ private:
     MeshDrawer m_sceneMeshes; // MeshComponents
     ParticleRenderer m_particleRenderer;
     PostProcess m_postProcess;
+    GizmoRenderer m_gizmoRenderer;
 };
 
 } // namespace particles

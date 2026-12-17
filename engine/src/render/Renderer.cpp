@@ -100,12 +100,13 @@ bool Renderer::Init()
     return m_frameConstants && m_shadowConstants && m_lightingConstants && m_shadowDepth && m_blackTexture &&
            m_gridRenderer.Init(m_device) &&
            m_sceneMeshes.Init(m_device, m_assets, "SceneMeshes") && m_particleRenderer.Init(m_device, m_assets) &&
-           m_postProcess.Init(m_device);
+           m_postProcess.Init(m_device) && m_gizmoRenderer.Init(m_device);
 }
 
 void Renderer::Shutdown()
 {
     // The cache goes last: the others draw with its textures and meshes.
+    m_gizmoRenderer.Shutdown();
     m_postProcess.Shutdown();
     m_particleRenderer.Shutdown();
     m_sceneMeshes.Shutdown();
@@ -335,12 +336,18 @@ RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
     // 8. Into the swapchain.
     m_postProcess.Execute(*commands, postProcess, distorted);
 
+    // 9. The editor's gizmo over it all.
+    if (const CameraComponent* camera = scene.FindCamera())
+    {
+        m_gizmoRenderer.Draw(*commands, m_frameConstants, scene.gizmo, GizmoView::FromCamera(*camera));
+    }
+
     m_device.EndFrame();
 
     return {
         .particleCount = m_particleRenderer.GetParticleCount(),
         .drawCalls = m_gridRenderer.GetDrawCallCount() + m_sceneMeshes.GetBatchCount() +
-                     m_particleRenderer.GetDrawCallCount() + m_postProcess.GetPassCount() + extraPasses,
+                     m_particleRenderer.GetDrawCallCount() + m_postProcess.GetPassCount() + m_gizmoRenderer.GetDrawCallCount() + extraPasses,
     };
 }
 

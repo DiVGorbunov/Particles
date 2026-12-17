@@ -37,6 +37,7 @@ add_library(particles_engine STATIC
     include/particles/scene/ParticleSystemComponent.h
     include/particles/scene/Scene.h
     include/particles/scene/SceneObject.h
+    include/particles/scene/TranslateGizmo.h
     include/particles/simulation/EmitterModule.h
     include/particles/simulation/GpuSimulation.h
     include/particles/simulation/Modules.h
@@ -66,6 +67,8 @@ add_library(particles_engine STATIC
     src/render/GpuParticleRenderer.h
     src/render/GridRenderer.cpp
     src/render/GridRenderer.h
+    src/render/GizmoRenderer.cpp
+    src/render/GizmoRenderer.h
     src/render/Lighting.h
     src/render/MeshDrawer.cpp
     src/render/MeshDrawer.h
@@ -89,6 +92,7 @@ add_library(particles_engine STATIC
     src/scene/Lighting.cpp
     src/scene/ParticleSystemComponent.cpp
     src/scene/Scene.cpp
+    src/scene/TranslateGizmo.cpp
 
     src/simulation/Modules.cpp
     src/simulation/ParticleData.cpp

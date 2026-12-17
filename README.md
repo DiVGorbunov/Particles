@@ -39,7 +39,7 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
   - the smoke texture `editor/assets/textures/smoke_5x5.png` (1280×1280, 256 px frames) is the source smoke sheet repacked onto an even grid: the source frame step is about 295 px and its colour was premultiplied by alpha. The colour is converted to straight alpha and made grey, and transparent pixels hold the average grey, so no dark fringe appears with filtering and in mips;
 - demo models: `editor/assets/models/crystal.fbx` (a six-sided crystal, 24 triangles) and `rock.fbx` (a lumpy stone, 80 triangles), each with its painted albedo texture embedded. They are made by [tools/make-demo-models.py](tools/make-demo-models.py) in Blender (`blender -b --factory-startup -P tools/make-demo-models.py`);
 - an emitter can be offset and rotated inside its system, so an effect can be assembled from emitters in different places;
-- `particles_editor` on Qt Widgets (built with Qt for WebAssembly): a particle system panel on the left with a tree of emitters and modules, a parameter table for the selected node, adding and removing systems in the scene, emitters and modules, picking a texture or an FBX model from disk, importing and exporting a system as XML; edits show up in the viewport immediately;
+- `particles_editor` on Qt Widgets (built with Qt for WebAssembly): a particle system panel on the left with a tree of emitters and modules, a parameter table for the selected node, adding and removing systems in the scene, emitters and modules, picking a texture or an FBX model from disk, importing and exporting a system as XML; edits show up in the viewport immediately; a **move gizmo** on the selected system or emitter, as in 3D engines: drag an arrow to move along that axis, or a square between two arrows to move in their plane;
 - the **DX12** backend is not implemented yet: CMake says so explicitly when configuring for Windows.
 
 ## Architecture
@@ -100,6 +100,15 @@ Layers: **Engine → Scene / Renderer → RHI → backend**. Code above the RHI 
 | wheel | zoom towards / away from the pivot |
 
 The initial view and sensitivity are in `ViewportCameraController::View` and `Settings`. Mouse input comes from `ViewportInput`: on the web these are DOM events of `<canvas id="viewport">`. A drag starts in the viewport and continues across the whole page until the button is released; the context menu over the viewport is disabled.
+
+### Move gizmo
+
+Selecting a particle system or an emitter in the panel shows a move gizmo at it: three arrows along the world axes (X red, Y green, Z blue) and three squares between them, each in the colour of the axis it does not move along.
+
+- **Dragging** an arrow with the left button moves the selection along that axis; dragging a square moves it in the plane of its two arrows. The grabbed point stays under the cursor: every mouse move casts a ray from the camera through the cursor and takes its closest point on the axis line, or where it crosses the plane, against the one grabbed at the press. A left press anywhere else still pans the camera. The handle under the cursor is drawn yellow and the cursor becomes a move cursor; while dragging, the other handles dim.
+- **What moves:** a system's position, or an emitter's offset in its system (the world point is taken into the system's space, so it works for turned systems too). The parameter table follows the drag a few times a second and shows the exact value when it ends; editing the position in the table moves the gizmo.
+- **Shape:** the gizmo keeps its size on screen (`TranslateGizmo::screenSize`, a share of the viewport height). An arrow pointing at the camera, or a square seen edge-on, fades out and cannot be grabbed, since a small mouse move there would throw the selection far away.
+- **Code:** `TranslateGizmo` ([scene/TranslateGizmo.h](engine/include/particles/scene/TranslateGizmo.h)) is the state the editor sets on the scene (`Scene::gizmo`: shown, position, hovered and active handle) and the geometry both sides share: picking a handle with a ray (`PickGizmo`) and the point a ray gives on a handle's line or plane (`ProjectOnHandle`). `GizmoRenderer` draws it into the swapchain after post-processing, so tonemapping and bloom do not change its colours and nothing in the scene hides it; it clears the swapchain's depth buffer for itself, so the arrows hide each other. `ViewportGizmo` (`editor/src`) does the dragging; `ParticleSystemEditor` gives it the selected system or emitter.
 
 ### Particle system panel
 
@@ -224,6 +233,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   6. *OIT* (when on and some sprite emitter is alpha-blended): those particles into the two OIT targets, then the resolve over the scene colour (see [Order-independent transparency](#order-independent-transparency)).
   7. *Distortion* (only when some emitter uses it): distortion sprites write signed screen-space offsets, added together, into an RGBA16F buffer, depth-tested so walls in front hide them.
   8. *Post-processing* into the swapchain: distortion, bloom, composite.
+  9. *Gizmo* (when the editor shows one): the move gizmo over the finished image (see [Move gizmo](#move-gizmo)).
 - **Soft particles:** the pixel shader turns both its own depth and the depth copy under it into view distance (`LinearDepth`, from the projection's A and B terms in `FrameConstants::depthParams`, for both clip-depth conventions) and multiplies alpha by `saturate((scene − particle) / softFadeDistance)`. Distortion fades the same way.
 - **Distortion:** the texture's RG channels are a direction (128 is no offset; R points along the sprite's right edge, G up), scaled by the texture alpha, the particle alpha and `distortionStrength`. The vertex shader turns the sprite's screen axes and size into a UV offset scale, so a shockwave keeps its strength in world units as it moves away. Without a texture the default is a ring lens. Post-processing samples the scene at `uv + offset`, red and blue a little further and nearer than green for a slight chromatic split.
 - **Bloom:** a prefilter at half resolution (13-tap downsample with a Karis average against fireflies, exposure and a soft threshold: `bloomThreshold`, `bloomSoftKnee`), then a chain of up to six 13-tap downsamples and tent-filtered upsamples (`bloomScatter` mixes each level with the next, wider one). The result is added to the scene with `bloomIntensity`.

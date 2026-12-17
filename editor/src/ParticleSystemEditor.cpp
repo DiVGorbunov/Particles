@@ -2,6 +2,7 @@
 
 #include "ImageLoader.h"
 #include "ParameterTable.h"
+#include "ViewportGizmo.h"
 
 #include <particles/scene/CameraComponent.h>
 #include <particles/scene/Scene.h>
@@ -20,6 +21,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QtDebug>
@@ -133,9 +135,11 @@ void FillDefaultEmitter(EmitterAsset& emitter)
 
 } // namespace
 
-ParticleSystemEditor::ParticleSystemEditor(Scene& scene, std::vector<EditableParticleSystem> systems, QWidget* parent)
+ParticleSystemEditor::ParticleSystemEditor(Scene& scene, ViewportGizmo& gizmo, std::vector<EditableParticleSystem> systems,
+                                           QWidget* parent)
     : QWidget(parent)
     , m_scene(scene)
+    , m_gizmo(gizmo)
     , m_systems(std::make_move_iterator(systems.begin()), std::make_move_iterator(systems.end()))
 {
     auto* layout = new QVBoxLayout(this);
@@ -202,6 +206,11 @@ ParticleSystemEditor::ParticleSystemEditor(Scene& scene, std::vector<EditablePar
     propertiesLayout->addWidget(m_propertiesTitle);
     propertiesLayout->addWidget(m_table, 1);
     connect(m_table, &ParameterTable::ParameterChanged, this, &ParticleSystemEditor::OnParameterChanged);
+
+    m_tableRefresh = new QTimer(this);
+    m_tableRefresh->setSingleShot(true);
+    m_tableRefresh->setInterval(120);
+    connect(m_tableRefresh, &QTimer::timeout, this, [this] { ShowProperties(m_shown); });
     connect(m_table, &ParameterTable::MessageReported, this, &ParticleSystemEditor::Report);
 
     splitter->addWidget(m_tree);
@@ -218,7 +227,8 @@ ParticleSystemEditor::ParticleSystemEditor(Scene& scene, std::vector<EditablePar
 
 ParticleSystemEditor::~ParticleSystemEditor()
 {
-    // The table's widgets hold references into the assets: drop them first.
+    // The table's widgets and the gizmo's target hold references into the systems: drop them first.
+    m_gizmo.ClearTarget();
     m_table->Clear();
 }
 
@@ -355,6 +365,7 @@ void ParticleSystemEditor::OnSelectionChanged()
     const Node* node = GetSelectedNode();
     m_shown = node ? *node : Node{};
     UpdateButtons();
+    UpdateGizmoTarget(node);
 
     if (!node)
     {
@@ -362,7 +373,61 @@ void ParticleSystemEditor::OnSelectionChanged()
         m_propertiesTitle->setText(tr("Select a particle system, emitter or module"));
         return;
     }
+    ShowProperties(*node);
+}
 
+void ParticleSystemEditor::UpdateGizmoTarget(const Node* node)
+{
+    if (node == nullptr || (node->kind != NodeKind::System && node->kind != NodeKind::Emitter))
+    {
+        m_gizmo.ClearTarget();
+        return;
+    }
+
+    EditableParticleSystem* system = node->system;
+    ViewportGizmo::Target target;
+    if (node->kind == NodeKind::System)
+    {
+        // Systems are root objects: their position is their world position.
+        target.getPosition = [system] { return system->object->GetWorldTransform().position; };
+        target.setPosition = [system](const Float3& position) {
+            system->position = position;
+            ApplyPlacement(*system);
+        };
+    }
+    else
+    {
+        // The emitter's offset is in the system's space (which may be turned).
+        EmitterAsset* emitter = node->emitter;
+        target.getPosition = [system, emitter] {
+            return system->object->GetWorldTransform().TransformPoint(emitter->offset);
+        };
+        target.setPosition = [system, emitter](const Float3& position) {
+            emitter->offset = system->object->GetWorldTransform().Inverse().TransformPoint(position);
+        };
+    }
+    // The table shows the position too: keep it in step during the drag and exact after it.
+    target.setPosition = [this, set = std::move(target.setPosition)](const Float3& position) {
+        set(position);
+        if (!m_tableRefresh->isActive())
+        {
+            m_tableRefresh->start();
+        }
+    };
+    target.dragFinished = [this] {
+        m_tableRefresh->stop();
+        ShowProperties(m_shown);
+    };
+    m_gizmo.SetTarget(std::move(target));
+}
+
+void ParticleSystemEditor::ShowProperties(const Node& shown)
+{
+    const Node* node = &shown;
+    if (node->system == nullptr && node->kind != NodeKind::Camera && node->kind != NodeKind::Lighting)
+    {
+        return; // nothing selected (a late table refresh after the selection went away)
+    }
     switch (node->kind)
     {
     case NodeKind::System:
@@ -447,6 +512,7 @@ void ParticleSystemEditor::OnSelectionChanged()
 void ParticleSystemEditor::OnParameterChanged()
 {
     QTreeWidgetItem* item = m_tree->currentItem();
+    m_gizmo.Refresh(); // the position or offset may have changed in the table
     switch (m_shown.kind)
     {
     case NodeKind::System:
@@ -589,8 +655,9 @@ void ParticleSystemEditor::RemoveSelected()
     }
     const Node node = *selected;
 
-    // The property rows reference the values that are about to go away.
+    // The property rows and the gizmo reference the values that are about to go away.
     m_table->Clear();
+    m_gizmo.ClearTarget();
     m_shown = {};
 
     if (node.kind == NodeKind::System)

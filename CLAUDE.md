@@ -31,7 +31,8 @@ engine/include/particles/   public API
                PipelineDesc, RenderPassDesc), Device.h (IDevice, DeviceCaps), CommandList.h, Handle.h
   scene/       Scene (+ `lighting`), SceneObject (transform + hierarchy), CameraComponent
                (+ PostProcessSettings, Tonemapper, OIT switch), Lighting.h (LightingSettings: sun,
-               ambient, shadows, fog), ParticleSystemComponent, MeshComponent
+               ambient, shadows, fog), TranslateGizmo.h (move gizmo state + ray picking, `Scene::gizmo`),
+               ParticleSystemComponent, MeshComponent
   simulation/  ParticleSystemAsset/EmitterAsset, EmitterModule (base classes per stage),
                Modules.h (all module classes + GetModuleTypes registry), Renderers.h (RendererDesc
                types + BlendMode), Parameters.h (ParameterVisitor reflection), ParticleData (SoA),
@@ -65,12 +66,15 @@ engine/src/
                                        GPU emitters (always sprites)
                GpuAssetCache.*   GPU copies of Image (sRGB or Linear), Mesh, VectorField
                GridRenderer.cpp  reference grid
+               GizmoRenderer.*   move gizmo, own pass into the swapchain after post (clears depth)
   rhi/webgl/   WebGLDevice (resources, framebuffer cache, caps), WebGLCommandList, WebGLResources.h
                (format tables), HandlePool.h
 editor/src/    main.cpp, EngineHost (rAF/QTimer tick), MainWindow, ParticleSystemEditor (tree +
                buttons, Camera node), ParameterTable (one editor widget per visitor type),
                DemoScene.cpp (all demo assets and placement), ViewportCameraController/ViewportInput
-               (orbit camera, DOM events), ImageLoader/MeshLoader, EditableParticleSystem.h
+               (orbit camera, DOM events; left press on a gizmo handle goes to ViewportGizmo),
+               ViewportGizmo (drag along axis/plane; target = selected system or emitter, set by
+               ParticleSystemEditor::UpdateGizmoTarget), ImageLoader/MeshLoader, EditableParticleSystem.h
 editor/web/index.html  page: #qt-ui (Qt) and #viewport (engine canvas) are separate elements
 editor/assets/  textures/*.png, models/*.fbx (made by tools/make-demo-models.py in Blender)
 ```
@@ -96,6 +100,7 @@ editor/assets/  textures/*.png, models/*.fbx (made by tools/make-demo-models.py 
 9. **PostProcess::Execute** → swapchain: distortion apply → bloom (prefilter + down/up chain) →
    composite (exposure, tonemapper AgX default / ACES / Neutral / None, vignette, sRGB, dither).
    Settings: `CameraComponent::postProcess`.
+10. **Gizmo** (`Scene::gizmo.visible`): GizmoRenderer into the swapchain, sRGB colors, own depth.
 
 Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear with `pow(c, 2.2)`
 (`SrgbToLinear`) × renderer `intensity`. Data textures (vector fields, distortion maps) use

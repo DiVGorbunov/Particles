@@ -21,7 +21,8 @@ QString ToQString(std::string_view text)
 
 } // namespace
 
-MainWindow::MainWindow(EngineHost& engineHost, std::vector<EditableParticleSystem> systems, QWidget* parent)
+MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, std::vector<EditableParticleSystem> systems,
+                       QWidget* parent)
     : QMainWindow(parent)
     , m_engineHost(engineHost)
 {
@@ -38,7 +39,7 @@ MainWindow::MainWindow(EngineHost& engineHost, std::vector<EditableParticleSyste
     titleFont.setBold(true);
     title->setFont(titleFont);
 
-    auto* editor = new ParticleSystemEditor(engineHost.GetEngine().GetScene(), std::move(systems), central);
+    auto* editor = new ParticleSystemEditor(engineHost.GetEngine().GetScene(), gizmo, std::move(systems), central);
 
     // Last message from the editor (added, removed, texture loaded, ...).
     m_message = new QLabel(central);
@@ -49,7 +50,8 @@ MainWindow::MainWindow(EngineHost& engineHost, std::vector<EditableParticleSyste
     auto* engineBox = new QGroupBox(tr("Engine"), central);
     auto* engineLayout = new QVBoxLayout(engineBox);
     engineLayout->setContentsMargins(6, 4, 6, 4);
-    auto* controls = new QLabel(tr("Viewport: right drag - rotate, left drag - pan, wheel - zoom"), engineBox);
+    auto* controls = new QLabel(tr("Viewport: right drag - rotate, left drag - pan, wheel - zoom; drag an arrow or a square of the "
+                                     "gizmo to move the selected system or emitter"), engineBox);
     controls->setWordWrap(true);
     m_engineStatus = new QLabel(engineBox);
     m_engineStatus->setWordWrap(true);

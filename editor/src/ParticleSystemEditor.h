@@ -11,7 +11,9 @@ class ParameterTable;
 class QLabel;
 class QPushButton;
 class QTreeWidget;
+class QTimer;
 class QTreeWidgetItem;
+class ViewportGizmo;
 
 namespace particles {
 class EmitterAsset;
@@ -35,7 +37,8 @@ class ParticleSystemEditor final : public QWidget
 
 public:
     // `scene` receives the systems added or imported in the panel and loses the removed ones.
-    ParticleSystemEditor(particles::Scene& scene, std::vector<EditableParticleSystem> systems,
+    // `gizmo` moves the selected system or emitter in the viewport.
+    ParticleSystemEditor(particles::Scene& scene, ViewportGizmo& gizmo, std::vector<EditableParticleSystem> systems,
                          QWidget* parent = nullptr);
     ~ParticleSystemEditor() override;
 
@@ -69,6 +72,10 @@ private:
     const Node* GetSelectedNode() const;
 
     void OnSelectionChanged();
+    // Fills the property table for `node` (again after the gizmo moved it).
+    void ShowProperties(const Node& node);
+    // Points the gizmo at the selected system or emitter, or hides it.
+    void UpdateGizmoTarget(const Node* node);
     void OnItemChanged(QTreeWidgetItem* item);
     void OnParameterChanged();
     void UpdateButtons();
@@ -93,6 +100,8 @@ private:
     void Report(const QString& message);
 
     particles::Scene& m_scene;
+    ViewportGizmo& m_gizmo;
+    QTimer* m_tableRefresh = nullptr; // the table follows a gizmo drag a few times a second
     std::list<EditableParticleSystem> m_systems; // a list: nodes point into it while it changes
     uint64_t m_nextSeed = 100;
     std::vector<Node> m_nodes;

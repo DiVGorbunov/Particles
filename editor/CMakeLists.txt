@@ -26,6 +26,8 @@ qt_add_executable(particles_editor
     src/ViewportCameraController.h
     src/ViewportInput.cpp
     src/ViewportInput.h
+    src/ViewportGizmo.cpp
+    src/ViewportGizmo.h
 )
 
 target_link_libraries(particles_editor PRIVATE

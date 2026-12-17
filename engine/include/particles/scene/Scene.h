@@ -2,6 +2,7 @@
 
 #include "particles/scene/Lighting.h"
 #include "particles/scene/SceneObject.h"
+#include "particles/scene/TranslateGizmo.h"
 
 #include <memory>
 #include <span>
@@ -39,6 +40,8 @@ public:
     CameraComponent* FindCamera() const;
 
     LightingSettings lighting;
+    // The editor's move gizmo, drawn over the frame when visible.
+    TranslateGizmo gizmo;
 
 private:
     std::vector<std::unique_ptr<SceneObject>> m_objects;
