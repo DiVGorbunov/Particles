@@ -51,7 +51,8 @@ MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, std::vector
     auto* engineLayout = new QVBoxLayout(engineBox);
     engineLayout->setContentsMargins(6, 4, 6, 4);
     auto* controls = new QLabel(tr("Viewport: right drag - rotate, left drag - pan, wheel - zoom; drag an arrow or a square of the "
-                                     "gizmo to move the selected system or emitter"), engineBox);
+                                     "gizmo to move the selected system or emitter. Touch: one finger - rotate, "
+                                     "two fingers - pinch to zoom, move to pan"), engineBox);
     controls->setWordWrap(true);
     m_engineStatus = new QLabel(engineBox);
     m_engineStatus->setWordWrap(true);

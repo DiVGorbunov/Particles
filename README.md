@@ -98,8 +98,10 @@ Layers: **Engine → Scene / Renderer → RHI → backend**. Code above the RHI 
 | right button + move | orbit around the pivot: yaw around the world Y axis, pitch around the camera X axis (limited to ±89°) |
 | left button + move | pan the camera and the pivot along the camera X and Y axes: the point at the pivot's depth follows the cursor |
 | wheel | zoom towards / away from the pivot |
+| one finger (touch) | orbit, as the right button; on a gizmo handle it drags the selection |
+| two fingers (touch) | pinch to zoom (the distance to the pivot changes with the spread of the fingers), move them together to pan |
 
-The initial view and sensitivity are in `ViewportCameraController::View` and `Settings`. Mouse input comes from `ViewportInput`: on the web these are DOM events of `<canvas id="viewport">`. A drag starts in the viewport and continues across the whole page until the button is released; the context menu over the viewport is disabled.
+The initial view and sensitivity are in `ViewportCameraController::View` and `Settings`. Mouse input comes from `ViewportInput`: on the web these are DOM events of `<canvas id="viewport">`. A drag starts in the viewport and continues across the whole page until the button is released; the context menu over the viewport is disabled. Touch events are handled on the canvas itself (a touch keeps reporting to the element it started on), and the page sets `touch-action: none` there, so the browser neither scrolls nor zooms the page for these gestures. When a finger is added or lifted, the gesture starts again from where the fingers are, so the camera does not jump; a finger left over from a pinch orbits rather than grabbing the gizmo. On narrow screens (phones, up to 900 CSS pixels wide) the page puts the viewport on top and the panel below it.
 
 ### Move gizmo
 

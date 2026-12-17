@@ -72,10 +72,12 @@ engine/src/
 editor/src/    main.cpp, EngineHost (rAF/QTimer tick), MainWindow, ParticleSystemEditor (tree +
                buttons, Camera node), ParameterTable (one editor widget per visitor type),
                DemoScene.cpp (all demo assets and placement), ViewportCameraController/ViewportInput
-               (orbit camera, DOM events; left press on a gizmo handle goes to ViewportGizmo),
+               (orbit camera, DOM mouse + touch events: 1 finger orbit/gizmo, 2 fingers pinch
+               zoom + pan; left press on a gizmo handle goes to ViewportGizmo),
                ViewportGizmo (drag along axis/plane; target = selected system or emitter, set by
                ParticleSystemEditor::UpdateGizmoTarget), ImageLoader/MeshLoader, EditableParticleSystem.h
-editor/web/index.html  page: #qt-ui (Qt) and #viewport (engine canvas) are separate elements
+editor/web/index.html  page: #qt-ui (Qt) and #viewport (engine canvas) are separate elements;
+                       #viewport has touch-action: none; under 900px wide the layout stacks
 editor/assets/  textures/*.png, models/*.fbx (made by tools/make-demo-models.py in Blender)
 ```
 

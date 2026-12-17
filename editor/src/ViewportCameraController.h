@@ -44,6 +44,8 @@ public:
     void Pan(float deltaX, float deltaY, float viewportHeight);
     // Wheel movement in pixels; positive moves away from the pivot.
     void Zoom(float wheelDelta);
+    // Multiplies the distance to the pivot (a pinch: below 1 moves closer).
+    void ZoomBy(float distanceScale);
 
     const View& GetView() const { return m_view; }
     void SetView(const View& view);

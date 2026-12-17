@@ -47,6 +47,25 @@
       flex: 1 1 auto;
       min-width: 0;
       height: 100%;
+      /* Touch gestures on the viewport move the camera (ViewportInput): the browser must not
+         scroll or zoom the page for them. */
+      touch-action: none;
+    }
+    /* Phones and narrow windows: the viewport on top, the panel below it. */
+    @media (max-width: 900px) {
+      #app {
+        flex-direction: column-reverse;
+      }
+      #qt-panel {
+        flex: 0 0 45%;
+        border-right: none;
+        border-top: 1px solid #2b303b;
+      }
+      #viewport {
+        width: 100%;
+        height: auto;
+        min-height: 0;
+      }
     }
   </style>
 </head>

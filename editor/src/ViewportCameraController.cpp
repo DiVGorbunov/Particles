@@ -83,6 +83,17 @@ void ViewportCameraController::Zoom(float wheelDelta)
     SetView(view);
 }
 
+void ViewportCameraController::ZoomBy(float distanceScale)
+{
+    if (distanceScale <= 0.0f)
+    {
+        return;
+    }
+    View view = m_view;
+    view.distance *= distanceScale;
+    SetView(view);
+}
+
 void ViewportCameraController::ApplyToCamera()
 {
     // The camera looks along its local -Z, so it sits on the +Z side of the pivot.
