@@ -2,6 +2,8 @@
 
 #include <particles/core/Math.h>
 
+#include <functional>
+
 namespace particles {
 class SceneObject;
 }
@@ -51,8 +53,11 @@ public:
     void SetView(const View& view);
 
     Settings settings;
+    // Called before the user's input (Rotate, Pan, Zoom, ZoomBy) moves the camera; not by SetView.
+    std::function<void()> onUserInput;
 
 private:
+    void ReportUserInput() const;
     void ApplyToCamera();
 
     particles::SceneObject& m_camera;

@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "CinematicCamera.h"
 #include "EngineHost.h"
 #include "ParticleSystemEditor.h"
 
@@ -8,7 +9,9 @@
 #include <particles/scene/SceneObject.h>
 
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -21,8 +24,8 @@ QString ToQString(std::string_view text)
 
 } // namespace
 
-MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, std::vector<EditableParticleSystem> systems,
-                       QWidget* parent)
+MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, CinematicCamera& cinematicCamera,
+                       std::vector<EditableParticleSystem> systems, QWidget* parent)
     : QMainWindow(parent)
     , m_engineHost(engineHost)
 {
@@ -38,6 +41,20 @@ MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, std::vector
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
     titleFont.setBold(true);
     title->setFont(titleFont);
+
+    // Down while the camera flies; moving the camera by hand lands it.
+    auto* cinematicButton = new QPushButton(tr("Cinematic camera"), central);
+    cinematicButton->setCheckable(true);
+    cinematicButton->setToolTip(tr("Fly the camera from one effect to the next; move it by hand to stop"));
+    connect(cinematicButton, &QPushButton::toggled, &cinematicCamera, &CinematicCamera::SetActive);
+    connect(&cinematicCamera, &CinematicCamera::ActiveChanged, cinematicButton, [cinematicButton](bool active) {
+        cinematicButton->setChecked(active);
+        // The style barely shows a button that is down.
+        cinematicButton->setText(active ? tr("Stop the flight") : tr("Cinematic camera"));
+    });
+    auto* titleRow = new QHBoxLayout();
+    titleRow->addWidget(title, 1);
+    titleRow->addWidget(cinematicButton);
 
     auto* editor = new ParticleSystemEditor(engineHost.GetEngine().GetScene(), gizmo, std::move(systems), central);
 
@@ -60,7 +77,7 @@ MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, std::vector
     engineLayout->addWidget(controls);
     engineLayout->addWidget(m_engineStatus);
 
-    layout->addWidget(title);
+    layout->addLayout(titleRow);
     layout->addWidget(editor, 1);
     layout->addWidget(m_message);
     layout->addWidget(engineBox);

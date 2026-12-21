@@ -44,6 +44,7 @@ void ViewportCameraController::SetView(const View& view)
 
 void ViewportCameraController::Rotate(float deltaX, float deltaY)
 {
+    ReportUserInput();
     // Dragging right turns the scene to the right (the camera goes left around the pivot);
     // dragging down tilts it towards the viewer (the camera goes up).
     View view = m_view;
@@ -59,6 +60,7 @@ void ViewportCameraController::Pan(float deltaX, float deltaY, float viewportHei
         return;
     }
 
+    ReportUserInput();
     // Height of the visible area at the pivot's depth, in world units.
     const auto* camera = m_camera.GetComponent<CameraComponent>();
     const float fovDegrees = camera != nullptr ? camera->projection.verticalFovDegrees
@@ -78,6 +80,7 @@ void ViewportCameraController::Pan(float deltaX, float deltaY, float viewportHei
 
 void ViewportCameraController::Zoom(float wheelDelta)
 {
+    ReportUserInput();
     View view = m_view;
     view.distance *= std::exp(wheelDelta * settings.zoomPerWheelPixel);
     SetView(view);
@@ -89,9 +92,18 @@ void ViewportCameraController::ZoomBy(float distanceScale)
     {
         return;
     }
+    ReportUserInput();
     View view = m_view;
     view.distance *= distanceScale;
     SetView(view);
+}
+
+void ViewportCameraController::ReportUserInput() const
+{
+    if (onUserInput)
+    {
+        onUserInput();
+    }
 }
 
 void ViewportCameraController::ApplyToCamera()

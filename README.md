@@ -12,6 +12,7 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 - a scene of objects with components; a particle system is a `ParticleSystemComponent`, the camera is a `CameraComponent`;
 - 3D view: a perspective camera, billboard particles, static meshes, a reference grid on the XZ plane;
 - mouse navigation in the viewport: right button orbits around a point, left button pans along the camera axes, the wheel zooms;
+- a cinematic camera that flies smoothly from effect to effect;
 - an emitter model built from modules in Spawn / Initialize / Update stages, particle data in SoA, a deterministic RNG;
 - an RHI with a **WebGL2** backend: buffers, textures, shaders, pipelines (PSO), render passes, command lists, handles;
 - renderer types (the "type data" of an emitter, as in Unreal's Cascade), chosen per emitter: **Sprite**, **Ribbon** and **Mesh**;
@@ -102,6 +103,12 @@ Layers: **Engine → Scene / Renderer → RHI → backend**. Code above the RHI 
 | two fingers (touch) | pinch to zoom (the distance to the pivot changes with the spread of the fingers), move them together to pan |
 
 The initial view and sensitivity are in `ViewportCameraController::View` and `Settings`. Mouse input comes from `ViewportInput`: on the web these are DOM events of `<canvas id="viewport">`. A drag starts in the viewport and continues across the whole page until the button is released; the context menu over the viewport is disabled. Touch events are handled on the canvas itself (a touch keeps reporting to the element it started on), and the page sets `touch-action: none` there, so the browser neither scrolls nor zooms the page for these gestures. When a finger is added or lifted, the gesture starts again from where the fingers are, so the camera does not jump; a finger left over from a pinch orbits rather than grabbing the gizmo. On narrow screens (phones, up to 900 CSS pixels wide) the page puts the viewport on top and the panel below it.
+
+### Cinematic camera
+
+The **Cinematic camera** button at the top of the panel starts a flight over the demo's effects, in a loop: the whole scene, then each system in turn (the ribbons together with the smoke they circle). Pressing the button again (it now reads **Stop the flight**), or moving the camera by hand, ends the flight, and the camera stays where it was.
+
+`CinematicCamera` (`editor/src`) goes through a list of `CinematicShot`s: an object to show, the orbit view it is seen from and how fast that view turns. The camera is never still and its speed never jumps: it turns slowly during a shot, and a flight blends between the two turning views with a smootherstep, going the short way round and backing off in the middle of a long way. Shots follow their objects when these are moved, and shots of removed objects are left out. It drives the same `ViewportCameraController` as the mouse, once per frame (`EngineHost::FrameStarting`). The demo's shots are in `CreateDemoShots` (`DemoScene.cpp`); systems added in the panel are not part of the flight.
 
 ### Move gizmo
 

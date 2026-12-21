@@ -70,6 +70,7 @@ void EngineHost::TickFrame()
 {
     if (m_running)
     {
+        emit FrameStarting();
         m_engine.Tick();
     }
 }

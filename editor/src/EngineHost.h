@@ -26,6 +26,10 @@ public:
     particles::Engine& GetEngine() { return m_engine; }
     const particles::Engine& GetEngine() const { return m_engine; }
 
+signals:
+    // Before each frame of the engine: the moment to move what the frame shows.
+    void FrameStarting();
+
 private:
     void ScheduleFrame();
     void TickFrame();

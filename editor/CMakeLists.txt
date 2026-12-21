@@ -7,6 +7,8 @@ qt_standard_project_setup()
 
 qt_add_executable(particles_editor
     src/main.cpp
+    src/CinematicCamera.cpp
+    src/CinematicCamera.h
     src/DemoScene.cpp
     src/DemoScene.h
     src/EngineHost.cpp

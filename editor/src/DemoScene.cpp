@@ -936,3 +936,36 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
               });
     return systems;
 }
+
+std::vector<CinematicShot> CreateDemoShots(const std::vector<EditableParticleSystem>& systems)
+{
+    std::vector<CinematicShot> shots;
+    // The whole scene first (yaw 0 looks along -Z, a positive yaw from the right).
+    shots.push_back({ .view = { .pivot = { 0.0f, 1.0f, -1.0f }, .yawDegrees = -15.0f, .pitchDegrees = -14.0f,
+                                .distance = 14.0f } });
+    // `height` is the middle of the effect above its object. The angles keep the camera out of
+    // the neighbours: the blasts in front (z = 4) reach about 2 units around them.
+    const auto show = [&](std::string_view name, float height, float yaw, float pitch, float distance,
+                          float turn = 2.5f) {
+        const auto system = std::ranges::find(systems, name, &EditableParticleSystem::name);
+        if (system != systems.end())
+        {
+            shots.push_back({ .target = system->object,
+                              .view = { .pivot = { 0.0f, height, 0.0f }, .yawDegrees = yaw, .pitchDegrees = pitch,
+                                        .distance = distance },
+                              .turnDegreesPerSecond = turn });
+        }
+    };
+    show("Sparks", 0.8f, -30.0f, -12.0f, 4.2f);
+    show("Streaks", 0.7f, -40.0f, -10.0f, 3.8f, -2.5f);
+    show("Explosion", 0.2f, -12.0f, -8.0f, 3.8f);
+    show("Fireball", 0.2f, 15.0f, -8.0f, 3.8f);
+    show("Flipbook", 0.0f, 40.0f, -12.0f, 4.0f);
+    show("Smoke", 1.5f, 40.0f, -10.0f, 5.0f, -4.0f); // with the ribbons around it
+    show("Vortex", 2.2f, 22.0f, -6.0f, 8.0f);
+    show("Crystals", 0.8f, 20.0f, -12.0f, 4.2f, -3.0f);
+    show("Curl Noise", 0.0f, -28.0f, -6.0f, 7.5f, -2.5f);
+    show("Fire", 0.6f, 60.0f, -12.0f, 3.4f);
+    show("Burst", 0.0f, 155.0f, -8.0f, 4.0f); // from behind, against the blasts
+    return shots;
+}

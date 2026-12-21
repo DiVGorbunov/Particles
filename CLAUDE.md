@@ -76,6 +76,8 @@ editor/src/    main.cpp, EngineHost (rAF/QTimer tick), MainWindow, ParticleSyste
                DemoScene.cpp (all demo assets and placement), ViewportCameraController/ViewportInput
                (orbit camera, DOM mouse + touch events: 1 finger orbit/gizmo, 2 fingers pinch
                zoom + pan; left press on a gizmo handle goes to ViewportGizmo),
+               CinematicCamera (flight over a list of shots, `CreateDemoShots` in DemoScene.cpp; drives
+               the camera controller each EngineHost::FrameStarting, user input ends it),
                ViewportGizmo (drag along axis/plane; target = selected system or emitter, set by
                ParticleSystemEditor::UpdateGizmoTarget), ImageLoader/MeshLoader, EditableParticleSystem.h
 editor/web/index.html  page: #qt-ui (Qt) and #viewport (engine canvas) are separate elements;
@@ -138,7 +140,8 @@ Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear w
 - **New post effect / setting:** `PostProcessSettings` (+ `Reflect`) in CameraComponent, constants and
   shader in `PostProcess.cpp`. The Camera node in the editor shows `Reflect` output automatically.
 - **Demo content:** everything is in `editor/src/DemoScene.cpp` (`Create*Asset` functions, `place(...)`
-  list at the bottom with positions: front row z=0, fire/explosion row z=±4, crystals row z=-8).
+  list with positions: front row z=0, fire/explosion row z=±4, crystals row z=-8). `CreateDemoShots` below it
+  has the cinematic camera's shot of each system: add or adjust one when a system is added or moved.
 
 ## Gotchas (learned the hard way)
 

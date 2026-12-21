@@ -6,6 +6,7 @@
 
 #include <vector>
 
+class CinematicCamera;
 class EngineHost;
 class ViewportGizmo;
 class QLabel;
@@ -16,8 +17,8 @@ class MainWindow final : public QMainWindow
     Q_OBJECT
 
 public:
-    MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, std::vector<EditableParticleSystem> systems,
-               QWidget* parent = nullptr);
+    MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, CinematicCamera& cinematicCamera,
+               std::vector<EditableParticleSystem> systems, QWidget* parent = nullptr);
 
 private:
     void UpdateEngineStatus();

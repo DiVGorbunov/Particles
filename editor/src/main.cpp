@@ -1,3 +1,4 @@
+#include "CinematicCamera.h"
 #include "DemoScene.h"
 #include "EngineHost.h"
 #include "MainWindow.h"
@@ -40,6 +41,9 @@ int main(int argc, char* argv[])
     particles::SceneObject& cameraObject = scene.CreateObject("Editor Camera");
     cameraObject.AddComponent<particles::CameraComponent>();
     ViewportCameraController cameraController(cameraObject);
+    // The flight over the demo's effects, started by a button of the window.
+    CinematicCamera cinematicCamera(scene, cameraController, CreateDemoShots(systems));
+    QObject::connect(&engineHost, &EngineHost::FrameStarting, &cinematicCamera, &CinematicCamera::Update);
     // The move gizmo of the selection in the panel (set by ParticleSystemEditor).
     ViewportGizmo gizmo(scene);
     ViewportInput viewportInput(kViewportCanvasSelector, cameraController, gizmo);
@@ -48,7 +52,7 @@ int main(int argc, char* argv[])
     engineDesc.surface = CreateViewportSurface();
     engineHost.Start(engineDesc);
 
-    MainWindow window(engineHost, gizmo, std::move(systems));
+    MainWindow window(engineHost, gizmo, cinematicCamera, std::move(systems));
 #if defined(__EMSCRIPTEN__)
     // Fill the page's Qt container element without window decorations.
     window.showFullScreen();
