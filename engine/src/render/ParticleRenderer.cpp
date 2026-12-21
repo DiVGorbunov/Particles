@@ -74,6 +74,7 @@ void ParticleRenderer::Shutdown()
     m_oitDraws.clear();
     m_shadowDepthDraws.clear();
     m_shadowDensityDraws.clear();
+    m_shadowDensityEmitters.clear();
     m_lights.clear();
     m_device = nullptr;
 }
@@ -88,6 +89,7 @@ void ParticleRenderer::BeginFrame(const Matrix4x4& view, bool orderIndependent, 
     m_oitDraws.clear();
     m_shadowDepthDraws.clear();
     m_shadowDensityDraws.clear();
+    m_shadowDensityEmitters.clear();
     m_lights.clear();
     for (const auto& typeRenderer : m_typeRenderers)
     {
@@ -146,6 +148,7 @@ void ParticleRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4& s
         if (desc.lit && alphaBlended && typeRenderer->SupportsPass(ParticlePass::ShadowDensity))
         {
             AddDraw(m_shadowDensityDraws, typeRenderer, batch);
+            m_shadowDensityEmitters.push_back({ &emitter, systemToWorld });
         }
     }
 
@@ -226,6 +229,39 @@ void ParticleRenderer::Simulate(rhi::ICommandList& commands)
         std::ranges::nth_element(m_lights, m_lights.begin() + kMaxCpuParticleLights, std::greater{}, strength);
         m_lights.resize(kMaxCpuParticleLights);
     }
+}
+
+std::optional<DepthRange> ParticleRenderer::FindShadowDensityDepths(const Matrix4x4& worldToShadow) const
+{
+    std::optional<DepthRange> range;
+    const auto include = [&range](float depth) {
+        range = range ? DepthRange{ std::min(range->nearest, depth), std::max(range->farthest, depth) }
+                      : DepthRange{ depth, depth };
+    };
+    for (const SubmittedEmitter& submitted : m_shadowDensityEmitters)
+    {
+        const EmitterAsset& asset = submitted.emitter->GetAsset();
+        if (submitted.emitter->IsGpu())
+        {
+            const Matrix4x4 emitterToWorld = submitted.systemToWorld * asset.GetLocalTransform().ToMatrix();
+            include(worldToShadow.TransformPoint(emitterToWorld.GetColumn(3)).z);
+            continue;
+        }
+        const ParticleData& particles = submitted.emitter->GetParticles();
+        const ParticleSpace space = GetParticleSpace(asset, submitted.systemToWorld);
+        for (uint32_t i = 0; i < particles.count; ++i)
+        {
+            const Float3 position =
+                space.local ? space.toWorld.TransformPoint(particles.position[i]) : particles.position[i];
+            // Sprites face the sun in this pass, so a particle is all at the depth of its center.
+            const Float3 p = worldToShadow.TransformPoint(position);
+            if (std::min({ p.x, p.y, p.z }) >= 0.0f && std::max({ p.x, p.y, p.z }) <= 1.0f)
+            {
+                include(p.z);
+            }
+        }
+    }
+    return range;
 }
 
 rhi::TextureHandle ParticleRenderer::GetGpuLightTexture() const

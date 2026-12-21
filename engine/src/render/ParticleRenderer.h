@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,12 @@ struct ParticleLight
     Float3 position;
     float radius = 0.0f;
     Float3 color; // linear, times the intensity
+};
+
+struct DepthRange
+{
+    float nearest = 0.0f;
+    float farthest = 0.0f;
 };
 
 namespace rhi {
@@ -82,6 +89,11 @@ public:
     void DrawDistortion(rhi::ICommandList& commands, rhi::BufferHandle frameConstants);
     bool HasShadowDepth() const { return !m_shadowDepthDraws.empty(); }
     bool HasShadowDensity() const { return !m_shadowDensityDraws.empty(); }
+    // The depths, in the shadow map of `worldToShadow` (LightingConstants::shadowMatrix), of the
+    // particles DrawShadowDensity draws; none when they are all outside it. The CPU does not know
+    // where GPU particles are: their emitter's position stands in for them.
+    // Only while the submitted emitters are alive, so within the frame.
+    std::optional<DepthRange> FindShadowDensityDepths(const Matrix4x4& worldToShadow) const;
     bool HasOit() const { return !m_oitDraws.empty(); }
     bool HasDistortion() const { return !m_distortionDraws.empty(); }
 
@@ -102,6 +114,11 @@ private:
         ParticleTypeRenderer* renderer = nullptr;
         uint32_t batch = 0;
     };
+    struct SubmittedEmitter
+    {
+        const EmitterInstance* emitter = nullptr;
+        Matrix4x4 systemToWorld;
+    };
 
     // Appends a draw unless it is the last one already (a batch extended by the emitter).
     static void AddDraw(std::vector<DrawItem>& draws, ParticleTypeRenderer* renderer, uint32_t batch);
@@ -119,6 +136,7 @@ private:
     std::vector<DrawItem> m_oitDraws;
     std::vector<DrawItem> m_shadowDepthDraws;
     std::vector<DrawItem> m_shadowDensityDraws;
+    std::vector<SubmittedEmitter> m_shadowDensityEmitters; // those of m_shadowDensityDraws
     std::vector<ParticleLight> m_lights;
     bool m_orderIndependent = false;
     bool m_collectLights = false;

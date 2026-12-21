@@ -215,7 +215,9 @@ void main()
     outColor = vec4((vDistortion.xy * local.x + axisY * local.y) * vDistortion.zw, 0.0, 0.0);
 #elif defined(SHADOW_DENSITY)
     float density = -log(1.0 - min(texel.a * vColor.a, 0.98));
-    highp float depth = gl_FragCoord.z;
+    // The sun's frame constants map the depth to the one of the moments (LightingConstants::
+    // particleDepth).
+    highp float depth = gl_FragCoord.z * uDepthParams.x + uDepthParams.y;
     outColor = vec4(density, density * depth, density * depth * depth, 0.0);
 #else
     vec4 color = texel * vColor;

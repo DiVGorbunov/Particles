@@ -18,6 +18,10 @@
 //   density and its first two depth moments (sum d, sum d z, sum d z^2). A receiver at depth z
 //   assumes the density is spread around the mean depth with the stored variance and is
 //   attenuated by exp(-density in front of z): smoke darkens itself and the ground below.
+//   The variance is a small difference of two sums, and the map holds half floats: with depths
+//   over the whole shadow box (about 100 units) rounding was as large as the thickness of a
+//   puff, and smoke shadows flickered. So z has its own scale here, with its zero in the middle
+//   of the frame's shadow-casting particles, where half floats are the most precise.
 // - Ambient: a sky color from above, a ground color from below.
 // - Particle lights (Light module): point lights with a smooth falloff to their radius. CPU
 //   emitters' lights are in the uniform block, GPU emitters write theirs into a small float
@@ -39,12 +43,14 @@ struct LightingConstants
     // x: world size of a shadow map texel, y: shadow depth per world unit, z: particle shadow
     // density (0: none), w: depth bias
     float shadowParams[4];
+    // The depth z of the particle density moments from a shadow depth d: d * x + y.
+    float particleDepth[4];
     float lightCounts[4];  // x: CPU lights in `lights`, y: GPU lights in the light texture
     float cameraPosition[4]; // xyz: world position of the camera
     float fog[4];            // rgb: linear fog color (the background), w: density per world unit
     float lights[kMaxCpuParticleLights][2][4]; // xyz: position, w: radius; rgb: linear color
 };
-static_assert(sizeof(LightingConstants) == 1216, "must match the std140 layout of LightingConstants");
+static_assert(sizeof(LightingConstants) == 1232, "must match the std140 layout of LightingConstants");
 
 inline constexpr uint32_t kLightingSlot = 2; // uniform buffer slot
 // Texture slots, after the scene depth (kSceneDepthSlot).
@@ -56,6 +62,8 @@ inline constexpr rhi::Format kShadowDepthFormat = rhi::Format::D32Float;
 inline constexpr rhi::Format kShadowDensityFormat = rhi::Format::RGBA16Float;
 inline constexpr uint32_t kShadowMapSize = 2048;
 inline constexpr uint32_t kShadowDensitySize = 512;
+// The shadow box moves in whole texels of the coarser map, which are whole texels of both.
+static_assert(kShadowMapSize % kShadowDensitySize == 0);
 
 inline constexpr rhi::TextureBinding kLightingTextureBindings[] = {
     { .name = "uShadowDepth", .slot = kShadowDepthSlot,
@@ -77,6 +85,7 @@ layout(std140) uniform LightingConstants
     vec4 uGroundColor;
     mat4 uShadowMatrix;
     vec4 uShadowParams;
+    vec4 uParticleDepth;
     vec4 uLightCounts;
     vec4 uCameraPosition;
     vec4 uFog;
@@ -153,8 +162,10 @@ float ParticleTransmittance(vec3 worldPosition)
     }
     float mean = moments.y / moments.x;
     // A single sprite has no spread of its own: give every puff some thickness (0.35 units).
-    float sigma = sqrt(max(moments.z / moments.x - mean * mean, 0.0)) + 0.35 * uShadowParams.y;
-    float inFront = smoothstep(mean - 1.7 * sigma, mean + 1.7 * sigma, p.z);
+    float thickness = 0.35 * uShadowParams.y * uParticleDepth.x;
+    float sigma = sqrt(max(moments.z / moments.x - mean * mean, 0.0)) + thickness;
+    float depth = p.z * uParticleDepth.x + uParticleDepth.y;
+    float inFront = smoothstep(mean - 1.7 * sigma, mean + 1.7 * sigma, depth);
     return mix(1.0, exp(-moments.x * inFront * uShadowParams.z), fade);
 }
 

@@ -153,6 +153,9 @@ Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear w
 - Distortion is sprite-only (CPU and GPU); ribbons/meshes skip it (`SupportsDistortion()`).
 - Shadow-map texture slots 8-10 need `rhi::kMaxTextures` = 16. A pipeline that reads lighting must
   list the lighting block and textures (`MakePipeline*` with lit/variant), or the bind is missing.
+- Shadow density moments are half floats: their depth is remapped around the particles
+  (`LightingConstants::particleDepth`, and `FrameConstants::depthParams` of the sun's constants). Raw
+  shadow-map depth there makes smoke shadows flicker.
 - Coordinates: +Y up, right-handed, clip depth [-1,1] on WebGL (`DeviceCaps::clipSpaceDepthZeroToOne`).
   Texture row 0 is the top.
 

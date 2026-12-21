@@ -39,6 +39,21 @@ void SetLinearColor(float (&out)[4], const Color& color, float scale)
     out[3] = 0.0f;
 }
 
+// Sets the depth scale of the particle density moments, for the pass that writes them and the
+// shaders that read them: -1..1 over the particles' depths `range` (see render/Lighting.h). Only
+// precision depends on the range: particles outside it still cast right shadows.
+void SetParticleShadowDepth(const DepthRange& range, FrameConstants& shadowConstants, LightingConstants& lighting)
+{
+    const float middle = (range.nearest + range.farthest) * 0.5f;
+    const float oneUnit = lighting.shadowParams[1];
+    const float scale = 1.0f / std::max((range.farthest - range.nearest) * 0.5f, oneUnit);
+    for (float* depth : { shadowConstants.depthParams, lighting.particleDepth })
+    {
+        depth[0] = scale;
+        depth[1] = -middle * scale;
+    }
+}
+
 } // namespace
 
 Renderer::Renderer(rhi::IDevice& device)
@@ -205,6 +220,12 @@ RenderStats Renderer::RenderFrame(const Scene& scene, const Color& clearColor)
                                  m_particleRenderer.HasShadowDensity();
     lightingConstants.sunDirection[3] = sunShadows ? 1.0f : 0.0f;
     lightingConstants.shadowParams[2] = particleShadows ? lighting.particleShadowDensity : 0.0f;
+    if (particleShadows)
+    {
+        SetParticleShadowDepth(
+            m_particleRenderer.FindShadowDensityDepths(lightingConstants.shadowMatrix).value_or(DepthRange{ 0.0f, 1.0f }),
+            shadowConstants, lightingConstants);
+    }
     const std::span<const ParticleLight> lights = m_particleRenderer.GetLights();
     for (size_t i = 0; i < lights.size(); ++i)
     {
@@ -409,8 +430,9 @@ void Renderer::ComputeLighting(const Scene& scene, const FrameConstants& camera,
     SetLinearColor(lighting.groundColor, settings.groundColor, std::max(settings.ambientIntensity, 0.0f));
 
     // The shadowed region: the sphere around the camera's view out to the shadow distance. Its
-    // size does not change as the camera turns, and its center is snapped to whole shadow map
-    // texels, so shadow edges do not crawl when the camera moves.
+    // size does not change as the camera turns, and its center is snapped to whole texels of the
+    // particle density map (and so of the finer depth map), so shadow edges do not crawl when the
+    // camera moves.
     const CameraComponent* cameraComponent = scene.FindCamera();
     const CameraProjection projection = cameraComponent != nullptr ? cameraComponent->projection : CameraProjection{};
     const float nearDistance = std::max(projection.nearPlane, 0.01f);
@@ -464,8 +486,9 @@ void Renderer::ComputeLighting(const Scene& scene, const FrameConstants& camera,
         }
     }
     const float texel = 2.0f * radius / static_cast<float>(kShadowMapSize);
-    const float centerX = std::floor(Dot(sunX, center) / texel) * texel;
-    const float centerY = std::floor(Dot(sunY, center) / texel) * texel;
+    const float step = 2.0f * radius / static_cast<float>(kShadowDensitySize);
+    const float centerX = std::floor(Dot(sunX, center) / step) * step;
+    const float centerY = std::floor(Dot(sunY, center) / step) * step;
     const float centerZ = Dot(toSun, center);
     // Distances along the sun's view direction (-toSun), as for a camera.
     const float nearPlane = -(centerZ + radius + kShadowCasterMargin);

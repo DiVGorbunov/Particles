@@ -13,6 +13,7 @@ struct FrameConstants
     Matrix4x4 projection; // view -> clip
     float viewport[4] = {}; // xy: size of the scene targets in pixels, zw: 1 / size
     // Distance from the camera plane of a depth buffer value d (0..1): x / (d * y + z).
+    // In the sun's constants instead: the depth of the particle density moments, d * x + y.
     float depthParams[4] = {};
 };
 static_assert(sizeof(FrameConstants) == 160, "must match the std140 layout of FrameConstants");
