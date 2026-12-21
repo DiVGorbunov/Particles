@@ -4,6 +4,7 @@
   Generated into the build output by CMake (configure_file, @ONLY): variables in at-signs are substituted.
 
   Layout: the Qt UI runs inside #qt-ui; the engine renders into its own WebGL 2.0 context on #viewport.
+  A button over the viewport hides the panel and brings it back.
 -->
 <html lang="en">
 <head>
@@ -42,14 +43,49 @@
       padding: 16px;
       text-align: center;
     }
-    #viewport {
-      display: block;
+    #viewport-area {
+      position: relative;
       flex: 1 1 auto;
       min-width: 0;
+      min-height: 0;
+    }
+    #viewport {
+      display: block;
+      position: absolute;
+      width: 100%;
       height: 100%;
       /* Touch gestures on the viewport move the camera (ViewportInput): the browser must not
          scroll or zoom the page for them. */
       touch-action: none;
+    }
+    #toggle-ui {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 6px 10px;
+      border: 1px solid #ffffff40;
+      border-radius: 6px;
+      background: #0f1115b0;
+      color: #c9d1d9;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    #toggle-ui:hover, #toggle-ui:focus-visible {
+      background: #2b303b;
+    }
+    /* Moved off the page rather than display: none, so Qt keeps its size and does not lay out
+       and draw an empty window. */
+    .ui-hidden #qt-panel {
+      position: absolute;
+      right: 100%;
+      width: 480px;
+      height: 100%;
+      visibility: hidden;
+    }
+    /* Out of the way of the picture until it is needed. */
+    .ui-hidden #toggle-ui:not(:hover, :focus-visible) {
+      opacity: 0.45;
     }
     /* Phones and narrow windows: the viewport on top, the panel below it. */
     @media (max-width: 900px) {
@@ -61,10 +97,9 @@
         border-right: none;
         border-top: 1px solid #2b303b;
       }
-      #viewport {
+      .ui-hidden #qt-panel {
         width: 100%;
-        height: auto;
-        min-height: 0;
+        height: 45%;
       }
     }
   </style>
@@ -75,7 +110,10 @@
       <div id="qt-ui"></div>
       <div id="status">Loading Particles Editor…</div>
     </div>
-    <canvas id="viewport"></canvas>
+    <div id="viewport-area">
+      <canvas id="viewport"></canvas>
+      <button id="toggle-ui" type="button" aria-controls="qt-panel" aria-expanded="true">Hide UI</button>
+    </div>
   </div>
 
   <script src="@PARTICLES_EDITOR_APP_NAME@.js"></script>
@@ -84,6 +122,13 @@
     (async () => {
       // The right button rotates the camera: keep the browser's context menu off the viewport.
       document.getElementById('viewport').addEventListener('contextmenu', (event) => event.preventDefault());
+
+      const toggleUi = document.getElementById('toggle-ui');
+      toggleUi.addEventListener('click', () => {
+        const hidden = document.getElementById('app').classList.toggle('ui-hidden');
+        toggleUi.textContent = hidden ? 'Show UI' : 'Hide UI';
+        toggleUi.setAttribute('aria-expanded', String(!hidden));
+      });
 
       const status = document.getElementById('status');
       const showStatus = (text) => {

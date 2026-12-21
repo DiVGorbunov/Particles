@@ -81,7 +81,8 @@ editor/src/    main.cpp, EngineHost (rAF/QTimer tick), MainWindow, ParticleSyste
                ViewportGizmo (drag along axis/plane; target = selected system or emitter, set by
                ParticleSystemEditor::UpdateGizmoTarget), ImageLoader/MeshLoader, EditableParticleSystem.h
 editor/web/index.html  page: #qt-ui (Qt) and #viewport (engine canvas) are separate elements;
-                       #viewport has touch-action: none; under 900px wide the layout stacks
+                       #viewport has touch-action: none; under 900px wide the layout stacks;
+                       #toggle-ui hides the panel (class ui-hidden on #app)
 editor/assets/  textures/*.png, models/*.fbx (made by tools/make-demo-models.py in Blender)
 ```
 

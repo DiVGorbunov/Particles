@@ -104,6 +104,8 @@ Layers: **Engine → Scene / Renderer → RHI → backend**. Code above the RHI 
 
 The initial view and sensitivity are in `ViewportCameraController::View` and `Settings`. Mouse input comes from `ViewportInput`: on the web these are DOM events of `<canvas id="viewport">`. A drag starts in the viewport and continues across the whole page until the button is released; the context menu over the viewport is disabled. Touch events are handled on the canvas itself (a touch keeps reporting to the element it started on), and the page sets `touch-action: none` there, so the browser neither scrolls nor zooms the page for these gestures. When a finger is added or lifted, the gesture starts again from where the fingers are, so the camera does not jump; a finger left over from a pinch orbits rather than grabbing the gizmo. On narrow screens (phones, up to 900 CSS pixels wide) the page puts the viewport on top and the panel below it.
 
+The **Hide UI** button in the corner of the viewport hides the panel and gives the whole page to the scene; the small **Show UI** button that stays brings it back. It belongs to the page (`editor/web/index.html`), not to Qt: the panel is moved off the page and keeps its size and state.
+
 ### Cinematic camera
 
 The **Cinematic camera** button at the top of the panel starts a flight over the demo's effects, in a loop: the whole scene, then each system in turn (the ribbons together with the smoke they circle). Pressing the button again (it now reads **Stop the flight**), or moving the camera by hand, ends the flight, and the camera stays where it was.
