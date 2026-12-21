@@ -54,6 +54,8 @@ engine/src/
                                  states, MakePixelShaderSource, MakePipelineTextures/UniformBuffers
                                  (add scene depth, lighting block and lighting textures)
                SpriteCommon.h    shared sprite GLSL (billboarding, DistortionFrame, PS body),
+                                 flipbook timing (GetFrameSample; GLSL twin SampleFrames in
+                                 GpuParticleRenderer), frame blending (SampleSprite in the PS),
                                  default dot / distortion-ring textures
                ParticleRenderer.*      dispatches emitters to type renderers; opaque /
                                        translucent / OIT / distortion / shadow-depth /

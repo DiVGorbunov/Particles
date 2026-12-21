@@ -41,26 +41,52 @@ inline FrameLayout GetFrameLayout(const SpriteAnimation& animation, const Image&
     return layout;
 }
 
-// The flipbook frame a particle of this age shows. The GPU renderer has the same in GLSL.
-inline uint32_t GetFrameIndex(const SpriteAnimation& animation, uint32_t frameCount, float age, float lifetime)
+// What a particle shows of a flipbook: `frame`, mixed with `next` by `blend` (0..1).
+struct FrameSample
+{
+    uint32_t frame = 0;
+    uint32_t next = 0;
+    float blend = 0.0f;
+};
+
+// The flipbook frames a particle of this age shows. The GPU renderer has the same in GLSL.
+inline FrameSample GetFrameSample(const SpriteAnimation& animation, uint32_t frameCount, float age, float lifetime)
 {
     if (frameCount <= 1)
     {
-        return 0;
+        return {};
     }
 
-    if (animation.timing == SpriteAnimationTiming::OverLifetime)
+    // The place in the sequence, in frames: frame k is shown alone at k.
+    float position = 0.0f;
+    const bool overLifetime = animation.timing == SpriteAnimationTiming::OverLifetime;
+    if (overLifetime)
     {
         const float progress = std::clamp(age / lifetime, 0.0f, 1.0f);
         const float frames = std::max(animation.cycles, 0.0f) * static_cast<float>(frameCount);
         // The last moment of life shows the last frame instead of wrapping to the first.
-        const float frame = std::min(progress * frames, std::max(frames - 1.0f, 0.0f));
-        return static_cast<uint32_t>(frame) % frameCount;
+        position = std::min(progress * frames, std::max(frames - 1.0f, 0.0f));
+    }
+    else
+    {
+        position = std::max(age * animation.framesPerSecond, 0.0f);
+        if (!animation.loop)
+        {
+            position = std::min(position, static_cast<float>(frameCount - 1));
+        }
     }
 
-    const auto frame = static_cast<uint64_t>(std::max(age * animation.framesPerSecond, 0.0f));
-    return animation.loop ? static_cast<uint32_t>(frame % frameCount)
-                          : static_cast<uint32_t>(std::min<uint64_t>(frame, frameCount - 1));
+    const float whole = std::floor(position);
+    FrameSample sample;
+    sample.frame = static_cast<uint32_t>(static_cast<uint64_t>(whole) % frameCount);
+    sample.next = sample.frame;
+    if (animation.blendFrames)
+    {
+        // Past the last frame the sequence starts again; one that ends stops there with blend 0.
+        sample.next = (sample.frame + 1) % frameCount;
+        sample.blend = position - whole;
+    }
+    return sample;
 }
 
 inline constexpr uint32_t kDefaultSpriteSize = 64;
@@ -188,6 +214,7 @@ inline constexpr std::string_view kSpritePixelShaderBody = R"(
 uniform sampler2D uSprite;
 
 in vec2 vTexCoord;
+in vec3 vNextFrame; // the flipbook's next frame, xy: its texture coordinates, z: its share
 in vec4 vColor;
 in vec4 vParams; // x: soft fade distance
 #ifdef DISTORTION
@@ -206,9 +233,22 @@ layout(location = 1) out vec4 outWeight;
 out vec4 outColor;
 #endif
 
+// The flipbook frame mixed with the next one. Colors count by their alpha, so what a frame hides
+// (alpha 0) does not tint the other; the result is not premultiplied, like the texture.
+vec4 SampleSprite()
+{
+    vec4 current = texture(uSprite, vTexCoord);
+    vec4 next = texture(uSprite, vNextFrame.xy);
+    float currentShare = current.a * (1.0 - vNextFrame.z);
+    float nextShare = next.a * vNextFrame.z;
+    float alpha = currentShare + nextShare;
+    return alpha > 0.0 ? vec4((current.rgb * currentShare + next.rgb * nextShare) / alpha, alpha)
+                       : vec4(current.rgb, 0.0);
+}
+
 void main()
 {
-    vec4 texel = texture(uSprite, vTexCoord);
+    vec4 texel = SampleSprite();
 #if defined(DISTORTION)
     vec2 local = (texel.rg * 255.0 - 128.0) / 127.0 * (texel.a * vColor.a * SoftFade(vParams.x));
     vec2 axisY = vec2(-vDistortion.y, vDistortion.x);

@@ -55,6 +55,7 @@ void SpriteRendererDesc::Reflect(ParameterVisitor& visitor)
     visitor.Float({ "framesPerSecond", "Frames per second" }, animation.framesPerSecond, { 0.0f, 120.0f, 1.0f });
     visitor.Bool({ "loop", "Loop" }, animation.loop);
     visitor.Float({ "cycles", "Cycles over lifetime" }, animation.cycles, { 0.0f, 20.0f, 0.1f });
+    visitor.Bool({ "blendFrames", "Blend frames" }, animation.blendFrames);
 }
 
 void RibbonRendererDesc::Reflect(ParameterVisitor& visitor)

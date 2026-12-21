@@ -41,13 +41,14 @@ struct GpuEmitterConstants
     float draw[4]; // x: size scale (simulation -> world), y: soft fade distance, z: intensity, w: distortion strength
     float flipbook0[4];                        // x: columns, y: frame count, zw: frame size in UV
     float flipbook1[4];                        // x: over lifetime, y: frames per second, z: loop, w: cycles
+    float flipbook2[4];                        // x: blend frames
     float sizeLut[32];                         // size multiplier over life
     float spinLut[32];                         // spin multiplier over life
     float colorLut[32][4];                     // color multiplier over life
     float light[4];      // Light module: x: first light, y: lights, z: slots per light, w: radius per size
     float lightColor[4]; // rgb: linear color times intensity, w: times the particle color
 };
-static_assert(sizeof(GpuEmitterConstants) == 1680, "must match the std140 layout of GpuEmitterConstants");
+static_assert(sizeof(GpuEmitterConstants) == 1696, "must match the std140 layout of GpuEmitterConstants");
 
 constexpr uint32_t kLutSize = 32;
 constexpr uint32_t kMaxStateWidth = 256;
@@ -78,6 +79,7 @@ layout(std140) uniform GpuEmitterConstants
     vec4 uDraw;
     vec4 uFlipbook0;
     vec4 uFlipbook1;
+    vec4 uFlipbook2;
     vec4 uSizeLut[8];
     vec4 uSpinLut[8];
     vec4 uColorLut[32];
@@ -273,6 +275,7 @@ uniform sampler2D uColors;
 layout(location = 0) in vec2 aCorner; // quad corner, -0.5..0.5
 
 out vec2 vTexCoord;
+out vec3 vNextFrame;
 out vec4 vColor;
 out vec4 vParams;     // x: soft fade distance
 out vec4 vDistortion; // see DistortionFrame
@@ -280,23 +283,37 @@ out vec3 vWorldPosition;
 out vec3 vWorldNormal;
 out vec4 vShadowSphere;
 
-// Same as GetFrameIndex in SpriteCommon.h.
-int FrameIndex(float age, float lifetime)
+// Same as GetFrameSample in SpriteCommon.h: x: the flipbook frame, y: the next one, z: its share.
+vec3 SampleFrames(float age, float lifetime)
 {
-    int frameCount = int(uFlipbook0.y);
-    if (frameCount <= 1)
+    float frameCount = uFlipbook0.y;
+    if (frameCount <= 1.0)
     {
-        return 0;
+        return vec3(0.0);
     }
+    float position;
     if (uFlipbook1.x > 0.5)
     {
         float progress = clamp(age / lifetime, 0.0, 1.0);
-        float frames = max(uFlipbook1.w, 0.0) * float(frameCount);
-        float frame = min(progress * frames, max(frames - 1.0, 0.0));
-        return int(frame) % frameCount;
+        float frames = max(uFlipbook1.w, 0.0) * frameCount;
+        position = min(progress * frames, max(frames - 1.0, 0.0));
     }
-    int frame = int(max(age * uFlipbook1.y, 0.0));
-    return uFlipbook1.z > 0.5 ? frame % frameCount : min(frame, frameCount - 1);
+    else
+    {
+        position = max(age * uFlipbook1.y, 0.0);
+        position = uFlipbook1.z > 0.5 ? position : min(position, frameCount - 1.0);
+    }
+    float whole = floor(position);
+    float frame = mod(whole, frameCount);
+    return uFlipbook2.x > 0.5 ? vec3(frame, mod(frame + 1.0, frameCount), position - whole) : vec3(frame, frame, 0.0);
+}
+
+// Top-left UV of a flipbook frame.
+vec2 FrameOrigin(float frame)
+{
+    int columns = max(int(uFlipbook0.x), 1);
+    int index = int(frame + 0.5);
+    return vec2(float(index % columns), float(index / columns)) * uFlipbook0.zw;
 }
 
 void main()
@@ -311,6 +328,7 @@ void main()
         // A free slot: outside clip space, so nothing is drawn.
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         vTexCoord = vec2(0.0);
+        vNextFrame = vec3(0.0);
         vColor = vec4(0.0);
         vParams = vec4(0.0);
         vDistortion = vec4(0.0);
@@ -338,11 +356,11 @@ void main()
     vec3 worldVelocity = alignToVelocity ? mat3(uEmitterToWorld) * velocity.xyz : vec3(0.0);
     float rotation = alignToVelocity ? 0.0 : velocity.w;
 
-    int frame = FrameIndex(age, lifetime);
-    int columns = max(int(uFlipbook0.x), 1);
-    vec2 frameOrigin = vec2(float(frame % columns), float(frame / columns)) * uFlipbook0.zw;
+    vec3 frames = SampleFrames(age, lifetime);
     // Corner +y is the top of the sprite; texture rows go top to bottom.
-    vTexCoord = frameOrigin + vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * uFlipbook0.zw;
+    vec2 inFrame = vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * uFlipbook0.zw;
+    vTexCoord = FrameOrigin(frames.x) + inFrame;
+    vNextFrame = vec3(FrameOrigin(frames.y) + inFrame, frames.z);
 
     Billboard billboard = MakeBillboard(worldPosition, worldVelocity, stretch, rotation, size * uDraw.x, aCorner);
     gl_Position = billboard.clipPosition;
@@ -1179,6 +1197,7 @@ void GpuParticleRenderer::FillConstants(Storage& storage, const EmitterInstance&
          layout.frameU, layout.frameV);
     Set4(constants.flipbook1, Flag(animation.timing == SpriteAnimationTiming::OverLifetime), animation.framesPerSecond,
          Flag(animation.loop), animation.cycles);
+    Set4(constants.flipbook2, Flag(animation.blendFrames), 0.0f, 0.0f, 0.0f);
 
     for (uint32_t k = 0; k < kLutSize; ++k)
     {

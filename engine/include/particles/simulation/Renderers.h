@@ -98,6 +98,9 @@ struct SpriteAnimation
     float framesPerSecond = 30.0f; // FramesPerSecond: playback speed
     bool loop = true;              // FramesPerSecond: wrap around, or hold the last frame
     float cycles = 1.0f;           // OverLifetime: how many times the sequence plays
+    // Cross-fades every frame into the next one instead of switching. A slow flipbook (a puff of
+    // smoke shows a frame for about 0.2 s) otherwise jumps; off for frames that must stay crisp.
+    bool blendFrames = true;
 };
 
 enum class SpriteAlignment : uint8_t

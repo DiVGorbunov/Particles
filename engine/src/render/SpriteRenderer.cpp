@@ -31,8 +31,10 @@ layout(location = 3) in vec4 aVelocity;  // xyz: world velocity (0 = upright), w
 layout(location = 4) in vec4 aFrameRect; // xy: top-left UV of the flipbook frame, zw: its UV size
 layout(location = 5) in float aRotation; // radians, counter-clockwise on screen
 layout(location = 6) in vec3 aParams;    // x: soft fade distance, y: intensity, z: distortion strength
+layout(location = 7) in vec3 aNextFrame; // xy: top-left UV of the flipbook's next frame, z: its share
 
 out vec2 vTexCoord;
+out vec3 vNextFrame;
 out vec4 vColor;
 out vec4 vParams;
 out vec4 vDistortion;
@@ -45,7 +47,9 @@ void main()
     vColor = vec4(SrgbToLinear(aColor.rgb) * aParams.y, aColor.a);
     vParams = vec4(aParams, 0.0);
     // Corner +y is the top of the sprite; texture rows go top to bottom.
-    vTexCoord = aFrameRect.xy + vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * aFrameRect.zw;
+    vec2 inFrame = vec2(aCorner.x + 0.5, 0.5 - aCorner.y) * aFrameRect.zw;
+    vTexCoord = aFrameRect.xy + inFrame;
+    vNextFrame = vec3(aNextFrame.xy + inFrame, aNextFrame.z);
     Billboard billboard = MakeBillboard(aInstance.xyz, aVelocity.xyz, aVelocity.w, aRotation, aInstance.w, aCorner);
     gl_Position = billboard.clipPosition;
     vWorldPosition = billboard.worldPosition;
@@ -156,6 +160,7 @@ bool SpriteRenderer::Init(rhi::IDevice& device, GpuAssetCache& assets)
         { .location = 4, .format = rhi::Format::RGBA32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, u0) },
         { .location = 5, .format = rhi::Format::R32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, rotation) },
         { .location = 6, .format = rhi::Format::RGB32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, softFade) },
+        { .location = 7, .format = rhi::Format::RGB32Float, .bufferSlot = 1, .offset = offsetof(InstanceData, nextU0) },
     };
     constexpr rhi::UniformBufferBinding uniformBuffers[] = {
         { .name = "FrameConstants", .slot = kFrameConstantsSlot },
@@ -321,14 +326,14 @@ uint32_t SpriteRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
             size *= space.scale;
         }
 
-        const uint32_t frame =
-            GetFrameIndex(renderer->animation, layout.frameCount, particles.age[i], particles.lifetime[i]);
+        const FrameSample sample =
+            GetFrameSample(renderer->animation, layout.frameCount, particles.age[i], particles.lifetime[i]);
         m_instanceData.push_back({
             .x = position.x, .y = position.y, .z = position.z, .size = size,
             .vx = velocity.x, .vy = velocity.y, .vz = velocity.z,
             .stretch = alignToVelocity ? particles.stretch[i] : 1.0f,
-            .u0 = static_cast<float>(frame % layout.columns) * layout.frameU,
-            .v0 = static_cast<float>(frame / layout.columns) * layout.frameV,
+            .u0 = static_cast<float>(sample.frame % layout.columns) * layout.frameU,
+            .v0 = static_cast<float>(sample.frame / layout.columns) * layout.frameV,
             .du = layout.frameU,
             .dv = layout.frameV,
             .rotation = alignToVelocity ? 0.0f : particles.rotation[i],
@@ -336,6 +341,9 @@ uint32_t SpriteRenderer::Submit(const EmitterInstance& emitter, const Matrix4x4&
             .softFade = IsOpaque(renderer->blendMode) ? 0.0f : renderer->softFadeDistance,
             .intensity = renderer->intensity,
             .distortion = renderer->distortionStrength,
+            .nextU0 = static_cast<float>(sample.next % layout.columns) * layout.frameU,
+            .nextV0 = static_cast<float>(sample.next / layout.columns) * layout.frameV,
+            .frameBlend = sample.blend,
         });
     }
     if (renderer->blendMode == BlendMode::AlphaBlend)

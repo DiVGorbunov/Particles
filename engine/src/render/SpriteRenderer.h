@@ -11,7 +11,7 @@ namespace particles {
 // Draws SpriteRendererDesc emitters as camera-facing textured quads: one static quad, one
 // instance per particle.
 // - The sprite texture comes from the emitter's renderer desc (a soft dot when it has none),
-//   and a flipbook texture is played frame by frame as the particle ages.
+//   and a flipbook texture is played as the particle ages, each frame fading into the next.
 // - Camera-aligned quads are turned on screen by the particle's rotation.
 // - With velocity alignment, a quad follows the particle's velocity and is stretched along it;
 //   the rotation is not used then.
@@ -64,6 +64,9 @@ private:
         float softFade = 0.0f; // the renderer's soft fade distance, intensity and distortion strength
         float intensity = 1.0f;
         float distortion = 0.0f;
+        float nextU0 = 0.0f; // the flipbook's next frame, and its share (0..1)
+        float nextV0 = 0.0f;
+        float frameBlend = 0.0f;
     };
 
     struct Batch

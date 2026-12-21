@@ -15,7 +15,7 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 - an emitter model built from modules in Spawn / Initialize / Update stages, particle data in SoA, a deterministic RNG;
 - an RHI with a **WebGL2** backend: buffers, textures, shaders, pipelines (PSO), render passes, command lists, handles;
 - renderer types (the "type data" of an emitter, as in Unreal's Cascade), chosen per emitter: **Sprite**, **Ribbon** and **Mesh**;
-- textured sprites with frame-by-frame (flipbook) animation: frame size in pixels, speed in frames per second or "over lifetime"; sprite rotation and spin; alpha-blended particles are sorted back to front;
+- textured sprites with frame-by-frame (flipbook) animation: frame size in pixels, speed in frames per second or "over lifetime", each frame fading into the next; sprite rotation and spin; alpha-blended particles are sorted back to front;
 - ribbons: an emitter's particles joined in spawn order into a smooth camera-facing strip, for trails;
 - meshes: FBX models (read with [ufbx](https://github.com/ufbx/ufbx)) with an embedded albedo texture and normals, lit by the scene lights. A scene object draws one with a `MeshComponent`; the Mesh renderer type draws a copy per particle, each tumbling about its own axis or pointing along its velocity. Both are drawn with instancing;
 - an `Opaque` blend mode for every renderer type: depth write, a cutout at alpha 0.5, drawn before everything translucent;
@@ -191,7 +191,9 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   - `FramesPerSecond`: `framesPerSecond` frames per second; `loop` loops or stops on the last frame;
   - `OverLifetime`: the whole sequence `cycles` times over the particle's lifetime.
 
-  The frame is computed on the CPU and goes to the shader as a UV rectangle per particle. Particles with the same blend mode and texture are drawn in one draw call.
+  With `blendFrames` (on by default) every frame cross-fades into the next one, so a slow flipbook does not jump: a puff of smoke shows each of its 25 frames for almost 0.2 s. The pixel shader samples both frames and mixes them weighted by alpha, so the hidden colour of transparent texels does not show. A looping sequence fades from the last frame into the first; one that ends stops on its last frame. Turn it off for frames that must stay crisp, like pixel art.
+
+  The frames and their mix are computed on the CPU (`GetFrameSample`) and go to the shader as UV rectangles per particle; GPU emitters do the same in their vertex shader. Particles with the same blend mode and texture are drawn in one draw call.
 - **Alignment** (`SpriteAlignment`): `Camera` keeps the sprite upright on screen; `Velocity` points the sprite's X axis along the velocity, which `SizeOverVelocity` needs.
 - **Rotation:** the `rotation` attribute is the sprite's angle on screen in radians, positive counter-clockwise.
   - `InitRotation` (Initial Rotation) sets the initial angle: random between min and max, in degrees (0…360 by default).
