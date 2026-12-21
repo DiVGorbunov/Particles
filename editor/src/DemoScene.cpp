@@ -262,6 +262,11 @@ std::shared_ptr<ParticleSystemAsset> CreateStreaksAsset()
         { 0.6f, { 1.0f, 0.6f, 0.2f, 1.0f } },
         { 1.0f, { 1.0f, 0.3f, 0.1f, 0.0f } },
     };
+    // Some of the streaks light the floor under the fountain.
+    auto& light = streaks.AddModule<LightModule>();
+    light.intensity = 4.0f;
+    light.radiusScale = 45.0f;
+    light.maxLights = 6;
     // Last: it reads the size and velocity the modules above produce.
     auto& stretch = streaks.AddModule<SizeOverVelocityModule>();
     stretch.lengthPerSpeed = 0.076f;
@@ -337,6 +342,18 @@ std::shared_ptr<ParticleSystemAsset> CreateFlipbookAsset()
 
     bursts.AddModule<InitLifetimeModule>().lifetime = 2.0f;
     bursts.AddModule<InitSizeModule>().size = { 0.7f, 1.0f };
+    // The flipbook brightens and dies out by itself; this does the same for the light.
+    bursts.AddModule<ColorOverLifeModule>().gradient = {
+        { 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { 0.1f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 0.6f, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
+    };
+    auto& light = bursts.AddModule<LightModule>();
+    light.color = { 0.25f, 1.0f, 0.9f, 1.0f }; // the texture's teal
+    light.intensity = 2.0f;
+    light.radiusScale = 3.5f;
+    light.maxLights = 5;
     return asset;
 }
 
@@ -460,17 +477,16 @@ std::shared_ptr<ParticleSystemAsset> CreateExplosionAsset()
     return asset;
 }
 
-// A bright fiery blast every 2 s from a 5x4 flipbook, drawn additively: one large blast
-// and smaller ones flying apart.
+// A bright fiery blast every 2 s from a 5x4 flipbook: one large alpha-blended blast and
+// smaller additive ones flying apart.
 std::shared_ptr<ParticleSystemAsset> CreateFireballAsset()
 {
     auto asset = std::make_shared<ParticleSystemAsset>();
     asset->name = "Fireball";
     const QString texture = QStringLiteral(":/textures/fireball_5x4.png");
 
-    EmitterAsset& blast = AddFlipbookEmitter(*asset, "Blast", texture, 192, BlendMode::Additive, 4);
-    // Additive layers sum past 1 in HDR; keep the core orange instead of letting it burn to white.
-    blast.renderer->intensity = 0.6f;
+    EmitterAsset& blast = AddFlipbookEmitter(*asset, "Blast", texture, 192, BlendMode::AlphaBlend, 4);
+    blast.renderer->intensity = 0.8f; // keeps the core orange instead of burning to white
     auto& blastBurst = blast.AddModule<SpawnBurstModule>();
     blastBurst.time = 1.0f;
     blastBurst.count = 1;
@@ -642,6 +658,14 @@ void AddTrail(ParticleSystemAsset& asset, const char* name, const Color& color, 
         { 0.0f, { 1.0f, 1.0f, 1.0f, 1.0f } },
         { 1.0f, { 1.0f, 1.0f, 1.0f, 0.0f } },
     };
+    // The head lights what it flies past in the trail's color. Not the particles' own color:
+    // they fade so fast that the light would flicker.
+    auto& light = head.AddModule<LightModule>();
+    light.color = color;
+    light.useParticleColor = false;
+    light.intensity = 1.8f;
+    light.radiusScale = 8.0f;
+    light.maxLights = 2;
 }
 
 // Two comets with trails circling each other: ribbons drawn through the particles their
@@ -879,10 +903,11 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     place("Burst", { 0.0f, 1.25f, 0.0f }, CreateBurstAsset(), 3);
     place("Flipbook", { 2.5f, 1.0f, 0.0f }, CreateFlipbookAsset(), 4);
     place("Smoke", { 5.0f, 0.0f, 0.0f }, CreateSmokeAsset(), 5);
-    // A second row behind, between and above the first: the fire flipbooks and the ribbons.
+    // The ribbons circle the smoke, and their heads light it from all sides.
+    place("Ribbons", { 5.0f, 1.5f, 0.0f }, CreateRibbonsAsset(), 9);
+    // A second row in front and behind: the fire flipbooks.
     place("Explosion", { -1.5f, 1.0f, 4.0f }, CreateExplosionAsset(), 6);
     SceneObject& fire = place("Fire", { -1.25f, 0.0f, -4.0f }, CreateFireAsset(), 7);
-    place("Ribbons", { 1.25f, 1.5f, -4.0f }, CreateRibbonsAsset(), 9);
     place("Fireball", { 1.5f, 1.0f, 4.0f }, CreateFireballAsset(), 8);
     // A third row: mesh particles from a crystal cluster in the middle.
     SceneObject& crystals = place("Crystals", { 0.0f, 0.0f, -8.0f }, CreateCrystalsAsset(crystal), 10);
