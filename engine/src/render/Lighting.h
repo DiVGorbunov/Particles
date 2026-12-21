@@ -220,13 +220,14 @@ vec3 SurfaceLight(vec3 worldPosition, vec3 normal)
 
 // Light reaching a point of a soft volume (sprites): wrapped all the way round, so the side
 // away from the light is dim rather than black, and scattered forward, so smoke between the
-// camera and the sun glows at its edges.
-vec3 VolumeLight(vec3 worldPosition, vec3 normal)
+// camera and the sun glows at its edges. Shadows are read at `shadowPosition` (a point on the
+// puff's sphere, see Billboard::shadowSphere), the rest at the drawn point.
+vec3 VolumeLight(vec3 worldPosition, vec3 normal, vec3 shadowPosition)
 {
     float facing = clamp((dot(normal, uSunDirection.xyz) + 1.0) * 0.5, 0.0, 1.0);
     vec3 fromCamera = normalize(worldPosition - uCameraPosition.xyz);
     float forward = pow(max(dot(fromCamera, uSunDirection.xyz), 0.0), 6.0);
-    float sun = (facing + 1.5 * forward) * SunShadow(worldPosition) * ParticleTransmittance(worldPosition);
+    float sun = (facing + 1.5 * forward) * SunShadow(shadowPosition) * ParticleTransmittance(shadowPosition);
     return Ambient(normal) + uSunColor.rgb * sun + ParticleLights(worldPosition, normal, 1.0);
 }
 

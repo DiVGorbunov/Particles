@@ -133,6 +133,12 @@ struct Billboard
     vec2 screenAxisX;   // the sprite's X axis on screen, a unit vector (Y up)
     vec3 worldPosition; // of the corner
     vec3 worldNormal;
+    // xyz: the particle's center, w: the radius of the sphere the puff is lit as. Shadows are read
+    // on that sphere (center + normal * radius) rather than on the flat quad: the quad faces the
+    // camera, so its points lie in front of or behind the puff's own density in the sun's view
+    // depending on where the camera is, which cut every puff with a straight shadow line that
+    // turned with the camera.
+    vec4 shadowSphere;
 };
 
 Billboard MakeBillboard(vec3 worldPosition, vec3 worldVelocity, float stretch, float rotation, float size, vec2 corner)
@@ -160,6 +166,8 @@ Billboard MakeBillboard(vec3 worldPosition, vec3 worldVelocity, float stretch, f
     billboard.screenAxisX = axisX;
     billboard.worldPosition = worldPosition + viewToWorld * vec3(offset, 0.0);
     billboard.worldNormal = viewToWorld * normalize(vec3(bulge * 0.8, 1.0));
+    // The quad spans `size`; the soft puff drawn on it is narrower.
+    billboard.shadowSphere = vec4(worldPosition, size * 0.35);
     return billboard;
 }
 
@@ -188,6 +196,7 @@ in vec4 vDistortion; // xy: the sprite's X axis on screen, zw: UV shift of a uni
 #ifdef LIT
 in highp vec3 vWorldPosition;
 in vec3 vWorldNormal;
+in highp vec4 vShadowSphere; // see Billboard::shadowSphere
 #endif
 
 #ifdef OIT
@@ -211,7 +220,10 @@ void main()
 #else
     vec4 color = texel * vColor;
 #ifdef LIT
-    color.rgb = ApplyFog(color.rgb * VolumeLight(vWorldPosition, normalize(vWorldNormal)), vWorldPosition);
+    // The normal is normalized per pixel, so the shadow point follows a sphere, not a plane.
+    vec3 normal = normalize(vWorldNormal);
+    vec3 shadowPosition = vShadowSphere.xyz + normal * vShadowSphere.w;
+    color.rgb = ApplyFog(color.rgb * VolumeLight(vWorldPosition, normal, shadowPosition), vWorldPosition);
 #endif
 #ifdef ALPHA_CUTOUT
     if (color.a < 0.5)

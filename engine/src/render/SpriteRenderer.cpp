@@ -38,6 +38,7 @@ out vec4 vParams;
 out vec4 vDistortion;
 out vec3 vWorldPosition;
 out vec3 vWorldNormal;
+out vec4 vShadowSphere;
 
 void main()
 {
@@ -49,6 +50,7 @@ void main()
     gl_Position = billboard.clipPosition;
     vWorldPosition = billboard.worldPosition;
     vWorldNormal = billboard.worldNormal;
+    vShadowSphere = billboard.shadowSphere;
     vDistortion = DistortionFrame(aInstance.xyz, billboard.screenAxisX, aInstance.w, aParams.z);
 }
 )";

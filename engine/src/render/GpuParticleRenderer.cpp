@@ -278,6 +278,7 @@ out vec4 vParams;     // x: soft fade distance
 out vec4 vDistortion; // see DistortionFrame
 out vec3 vWorldPosition;
 out vec3 vWorldNormal;
+out vec4 vShadowSphere;
 
 // Same as GetFrameIndex in SpriteCommon.h.
 int FrameIndex(float age, float lifetime)
@@ -315,6 +316,7 @@ void main()
         vDistortion = vec4(0.0);
         vWorldPosition = vec3(0.0);
         vWorldNormal = vec3(0.0, 0.0, 1.0);
+        vShadowSphere = vec4(0.0);
         return;
     }
     vec4 velocity = texelFetch(uVelocities, texel, 0);
@@ -346,6 +348,7 @@ void main()
     gl_Position = billboard.clipPosition;
     vWorldPosition = billboard.worldPosition;
     vWorldNormal = billboard.worldNormal;
+    vShadowSphere = billboard.shadowSphere;
     vDistortion = DistortionFrame(worldPosition, billboard.screenAxisX, size * uDraw.x, uDraw.w);
 }
 )";
