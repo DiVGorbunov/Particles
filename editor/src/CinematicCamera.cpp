@@ -63,6 +63,15 @@ void CinematicCamera::SetActive(bool active)
     emit ActiveChanged(m_active);
 }
 
+void CinematicCamera::SetShots(std::vector<CinematicShot> shots)
+{
+    // A flight in progress heads for a shot that may be gone: it starts again from where it is.
+    const bool active = m_active;
+    SetActive(false);
+    m_shots = std::move(shots);
+    SetActive(active);
+}
+
 void CinematicCamera::Update()
 {
     if (!m_active)

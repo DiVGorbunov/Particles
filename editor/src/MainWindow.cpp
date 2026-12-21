@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "CinematicCamera.h"
+#include "DemoScene.h"
 #include "EngineHost.h"
 #include "ParticleSystemEditor.h"
 
@@ -56,13 +57,17 @@ MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, CinematicCa
     titleRow->addWidget(title, 1);
     titleRow->addWidget(cinematicButton);
 
-    auto* editor = new ParticleSystemEditor(engineHost.GetEngine().GetScene(), gizmo, std::move(systems), central);
+    m_editor = new ParticleSystemEditor(engineHost.GetEngine().GetScene(), gizmo, std::move(systems), central);
 
     // Last message from the editor (added, removed, texture loaded, ...).
     m_message = new QLabel(central);
     m_message->setWordWrap(true);
     m_message->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    connect(editor, &ParticleSystemEditor::MessageReported, m_message, &QLabel::setText);
+    connect(m_editor, &ParticleSystemEditor::MessageReported, m_message, &QLabel::setText);
+    // The flight shows the effects of the scene that was opened.
+    connect(m_editor, &ParticleSystemEditor::SceneOpened, &cinematicCamera, [this, &cinematicCamera] {
+        cinematicCamera.SetShots(CreateDemoShots(m_engineHost.GetEngine().GetScene()));
+    });
 
     auto* engineBox = new QGroupBox(tr("Engine"), central);
     auto* engineLayout = new QVBoxLayout(engineBox);
@@ -78,7 +83,7 @@ MainWindow::MainWindow(EngineHost& engineHost, ViewportGizmo& gizmo, CinematicCa
     engineLayout->addWidget(m_engineStatus);
 
     layout->addLayout(titleRow);
-    layout->addWidget(editor, 1);
+    layout->addWidget(m_editor, 1);
     layout->addWidget(m_message);
     layout->addWidget(engineBox);
 

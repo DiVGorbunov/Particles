@@ -500,10 +500,10 @@ std::unique_ptr<EmitterModule> Create()
 }
 
 template <typename T>
-ModuleType Describe(std::string_view id)
+ModuleType Describe(std::string_view id, std::string_view description)
 {
     const T prototype;
-    return { id, prototype.GetTypeName(), prototype.GetStage(), &Create<T> };
+    return { id, prototype.GetTypeName(), prototype.GetStage(), &Create<T>, description };
 }
 
 } // namespace
@@ -511,23 +511,74 @@ ModuleType Describe(std::string_view id)
 std::span<const ModuleType> GetModuleTypes()
 {
     static const ModuleType types[] = {
-        Describe<SpawnRateModule>("SpawnRate"),
-        Describe<SpawnBurstModule>("SpawnBurst"),
-        Describe<ConeShapeModule>("ConeShape"),
-        Describe<SphereShapeModule>("SphereShape"),
-        Describe<OrbitLocationModule>("OrbitLocation"),
-        Describe<InitLifetimeModule>("InitLifetime"),
-        Describe<InitSizeModule>("InitSize"),
-        Describe<InitColorModule>("InitColor"),
-        Describe<InitRotationModule>("InitRotation"),
-        Describe<GravityModule>("Gravity"),
-        Describe<DragModule>("Drag"),
-        Describe<SizeOverLifeModule>("SizeOverLife"),
-        Describe<ColorOverLifeModule>("ColorOverLife"),
-        Describe<RotationOverLifeModule>("RotationOverLife"),
-        Describe<SizeOverVelocityModule>("SizeOverVelocity"),
-        Describe<VectorFieldModule>("VectorField"),
-        Describe<LightModule>("Light"),
+        Describe<SpawnRateModule>(
+            "SpawnRate",
+            "Emits particles continuously: rate particles per second. About rate x lifetime of them are alive at once; "
+            "maxParticles must hold that many."),
+        Describe<SpawnBurstModule>(
+            "SpawnBurst",
+            "Emits count particles at once at time, then again every interval seconds (0: only once). For explosions, "
+            "impacts and pulses."),
+        Describe<ConeShapeModule>(
+            "ConeShape",
+            "Starts particles on a disc of radius in the emitter's XZ plane and shoots them up along +Y within a cone of "
+            "half-angle angle, at a random speed. Turn the emitter (rotation) to aim it elsewhere."),
+        Describe<SphereShapeModule>(
+            "SphereShape",
+            "Starts particles inside a sphere of radius (or on its surface) and shoots them outwards at a random speed; "
+            "a speed of 0 leaves them where they are."),
+        Describe<OrbitLocationModule>(
+            "OrbitLocation",
+            "Starts particles at a point that circles in the emitter's XZ plane at speed degrees per second and bobs "
+            "waves times per turn by waveHeight. Sets the position only, so it follows a shape module. With a Ribbon "
+            "renderer it draws a circling trail."),
+        Describe<InitLifetimeModule>(
+            "InitLifetime",
+            "How long each particle lives, in seconds, random between the two values. Without it: 1 second."),
+        Describe<InitSizeModule>(
+            "InitSize",
+            "Size of each particle in world units (metres), random between the two values: the diameter of a sprite, "
+            "the width of a ribbon, the scale of a mesh. Without it: 0.05."),
+        Describe<InitColorModule>(
+            "InitColor",
+            "Color of each particle, random between colorA and colorB; it multiplies the texture. Without it: white."),
+        Describe<InitRotationModule>(
+            "InitRotation",
+            "Starting angle of each particle in degrees, random between the two values. Makes textured sprites look less "
+            "alike. No effect on sprites aligned to Velocity."),
+        Describe<GravityModule>(
+            "Gravity",
+            "Constant acceleration in units per second squared: 0 -9.81 0 falls, a small positive Y makes smoke and "
+            "flames rise."),
+        Describe<DragModule>(
+            "Drag",
+            "Slows particles down exponentially: velocity x exp(-drag x time). Makes a fast burst stop softly."),
+        Describe<SizeOverLifeModule>(
+            "SizeOverLife",
+            "Multiplies the starting size by a curve over the particle's life (time 0 is birth, 1 is death). Growing suits "
+            "smoke, shrinking to 0 suits sparks and flames."),
+        Describe<ColorOverLifeModule>(
+            "ColorOverLife",
+            "Multiplies the starting color by a gradient over the particle's life (time 0 is birth, 1 is death). End "
+            "with alpha 0, or particles vanish abruptly; start with alpha 0 for a soft appearance."),
+        Describe<RotationOverLifeModule>(
+            "RotationOverLife",
+            "Spins each particle at its own speed in degrees per second, scaled by a curve over its life; with "
+            "randomDirection about half of them turn the other way."),
+        Describe<SizeOverVelocityModule>(
+            "SizeOverVelocity",
+            "Stretches particles along their flight into streaks: length = size + speed x lengthPerSpeed, at most size x "
+            "maxStretch. The renderer's alignment must be Velocity. Add it after SizeOverLife, Gravity and Drag."),
+        Describe<VectorFieldModule>(
+            "VectorField",
+            "Pushes particles with a 3D field of vectors in a box of scale around offset: CurlNoise is swirling "
+            "turbulence, Vortex is a tornado around +Y. tightness 0 is a force, 1 makes particles move exactly with "
+            "the field at speed intensity. Outside the box nothing happens unless the axis is tiled."),
+        Describe<LightModule>(
+            "Light",
+            "Makes up to maxLights of the particles light the floor, meshes and lit particles around them, as far as "
+            "their size x radiusScale. Add it after the modules that change size and color. The whole scene shows 32 "
+            "lights at most, so keep maxLights low (1 to 8)."),
     };
     return types;
 }

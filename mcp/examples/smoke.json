@@ -1,0 +1,18 @@
+{ "name": "Smoke",
+  "emitters": [
+    { "name":"Smoke","maxParticles":64,
+      "renderer": {"type":"Sprite","blendMode":"AlphaBlend","intensity":1.4,"lit":true,"softFadeDistance":0.4,"texture":"smoke_5x5.png","frameWidth":256,"frameHeight":256,"playback":"OverLifetime"},
+      "modules": [
+        {"type":"SpawnRate","rate":5},
+        {"type":"ConeShape","angle":15,"radius":0.2,"speed":[0.6,0.9]},
+        {"type":"InitLifetime","lifetime":[4,5]},
+        {"type":"InitSize","size":[0.7,1]},
+        {"type":"InitRotation","angle":[0,360]},
+        {"type":"InitColor","colorA":[0.72,0.72,0.74,1],"colorB":[0.9,0.9,0.9,1]},
+        {"type":"Gravity","acceleration":[0,0.2,0]},
+        {"type":"Drag","drag":0.35},
+        {"type":"SizeOverLife","curve":[[0,0.5],[0.35,1.1],[1,2]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.12,[1,1,1,0.8]],[0.7,[1,1,1,0.55]],[1,[1,1,1,0]]]},
+        {"type":"RotationOverLife","speed":[15,45],"randomDirection":true,"curve":[[0,1],[1,0.25]]}
+      ] }
+  ] }

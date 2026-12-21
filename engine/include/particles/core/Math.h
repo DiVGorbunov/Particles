@@ -14,6 +14,11 @@ constexpr float DegreesToRadians(float degrees)
     return degrees * (kPi / 180.0f);
 }
 
+constexpr float RadiansToDegrees(float radians)
+{
+    return radians * (180.0f / kPi);
+}
+
 constexpr float Lerp(float a, float b, float t)
 {
     return a + (b - a) * t;
@@ -104,6 +109,36 @@ struct Quat
         return FromAxisAngle({ 0.0f, 0.0f, 1.0f }, DegreesToRadians(degrees.z)) *
                FromAxisAngle({ 0.0f, 1.0f, 0.0f }, DegreesToRadians(degrees.y)) *
                FromAxisAngle({ 1.0f, 0.0f, 0.0f }, DegreesToRadians(degrees.x));
+    }
+
+    // The angles FromEulerDegrees takes for this rotation, each in [-180, 180]. Every rotation
+    // has two sets, (x, y, z) and (x +- 180, 180 - y, z +- 180): this is the one that turns less
+    // around X and Z, so (0, 140, 0) comes back as it went in and not as (180, 40, 180). At
+    // Y = +-90 only X and Z together are defined, and X is returned as 0.
+    Float3 ToEulerDegrees() const
+    {
+        // Rows of the rotation matrix Rz * Ry * Rx that the angles are read from.
+        const float r00 = 1.0f - 2.0f * (y * y + z * z);
+        const float r01 = 2.0f * (x * y - z * w);
+        const float r10 = 2.0f * (x * y + z * w);
+        const float r11 = 1.0f - 2.0f * (x * x + z * z);
+        const float r20 = 2.0f * (x * z - y * w);
+        const float r21 = 2.0f * (y * z + x * w);
+        const float r22 = 1.0f - 2.0f * (x * x + y * y);
+        const float angleY = std::asin(std::clamp(-r20, -1.0f, 1.0f));
+        if (std::abs(r20) > 0.9999f)
+        {
+            return { 0.0f, RadiansToDegrees(angleY), RadiansToDegrees(std::atan2(-r01, r11)) };
+        }
+        Float3 degrees = { RadiansToDegrees(std::atan2(r21, r22)), RadiansToDegrees(angleY),
+                           RadiansToDegrees(std::atan2(r10, r00)) };
+        if (std::abs(degrees.x) > 90.0f && std::abs(degrees.z) > 90.0f)
+        {
+            degrees.x -= std::copysign(180.0f, degrees.x);
+            degrees.y = std::copysign(180.0f, degrees.y) - degrees.y;
+            degrees.z -= std::copysign(180.0f, degrees.z);
+        }
+        return degrees;
     }
 
     // a * b rotates by b first, then by a.

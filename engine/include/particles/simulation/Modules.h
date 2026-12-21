@@ -293,6 +293,8 @@ struct ModuleType
     std::string_view name; // same as GetTypeName() of its modules, shown in the editor
     ModuleStage stage = ModuleStage::Update;
     std::unique_ptr<EmitterModule> (*create)() = nullptr;
+    // What it does and what to mind when using it, for people and for the MCP server's clients.
+    std::string_view description;
 };
 
 // All module types, grouped by stage in stage order.

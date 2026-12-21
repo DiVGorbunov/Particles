@@ -2,6 +2,7 @@
 
 #include "ImageLoader.h"
 #include "ParameterTable.h"
+#include "SceneFile.h"
 #include "ViewportGizmo.h"
 
 #include <particles/scene/CameraComponent.h>
@@ -166,6 +167,18 @@ ParticleSystemEditor::ParticleSystemEditor(Scene& scene, ViewportGizmo& gizmo, s
     connect(m_removeButton, &QPushButton::clicked, this, &ParticleSystemEditor::RemoveSelected);
     connect(m_restartButton, &QPushButton::clicked, this, &ParticleSystemEditor::RestartSelected);
 
+    // The whole scene.
+    auto* sceneButtons = new QHBoxLayout();
+    sceneButtons->setSpacing(4);
+    m_openSceneButton = new QPushButton(tr("Open scene..."), this);
+    m_openSceneButton->setToolTip(tr("Replace every particle system with those of a scene file"));
+    m_saveSceneButton = new QPushButton(tr("Save scene..."), this);
+    m_saveSceneButton->setToolTip(tr("Save every particle system, where it stands, as a scene file"));
+    sceneButtons->addWidget(m_openSceneButton);
+    sceneButtons->addWidget(m_saveSceneButton);
+    connect(m_openSceneButton, &QPushButton::clicked, this, &ParticleSystemEditor::OpenSceneFromFile);
+    connect(m_saveSceneButton, &QPushButton::clicked, this, &ParticleSystemEditor::SaveSceneToFile);
+
     // Files.
     auto* fileButtons = new QHBoxLayout();
     fileButtons->setSpacing(4);
@@ -218,6 +231,7 @@ ParticleSystemEditor::ParticleSystemEditor(Scene& scene, ViewportGizmo& gizmo, s
     splitter->setStretchFactor(0, 2);
     splitter->setStretchFactor(1, 3);
 
+    layout->addLayout(sceneButtons);
     layout->addLayout(fileButtons);
     layout->addLayout(buttons);
     layout->addWidget(splitter, 1);
@@ -594,6 +608,7 @@ void ParticleSystemEditor::ShowAddModuleMenu()
 
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setToolTipsVisible(true);
     const std::span<const ModuleType> types = GetModuleTypes();
     for (size_t i = 0; i < types.size(); ++i)
     {
@@ -602,6 +617,8 @@ void ParticleSystemEditor::ShowAddModuleMenu()
             menu->addSection(StageName(types[i].stage));
         }
         QAction* action = menu->addAction(ToQString(types[i].name));
+        // A paragraph wraps in the tooltip; plain text would be one long line.
+        action->setToolTip(QStringLiteral("<p>%1</p>").arg(ToQString(types[i].description).toHtmlEscaped()));
         connect(action, &QAction::triggered, this, [this, i] { AddModule(static_cast<int>(i)); });
     }
     // popup(), not exec(): the web build has no nested event loops.
@@ -654,11 +671,7 @@ void ParticleSystemEditor::RemoveSelected()
         return;
     }
     const Node node = *selected;
-
-    // The property rows and the gizmo reference the values that are about to go away.
-    m_table->Clear();
-    m_gizmo.ClearTarget();
-    m_shown = {};
+    ReleaseSelection();
 
     if (node.kind == NodeKind::System)
     {
@@ -681,6 +694,13 @@ void ParticleSystemEditor::RemoveSelected()
         const Node select{ NodeKind::System, node.system };
         RebuildTree(&select);
     }
+}
+
+void ParticleSystemEditor::ReleaseSelection()
+{
+    m_table->Clear();
+    m_gizmo.ClearTarget();
+    m_shown = {};
 }
 
 void ParticleSystemEditor::RestartSelected()
@@ -753,6 +773,89 @@ void ParticleSystemEditor::ImportSystem()
         this);
 }
 
+std::string ParticleSystemEditor::SaveScene() const
+{
+    return SaveSceneFile(m_systems);
+}
+
+bool ParticleSystemEditor::OpenScene(std::string_view xml, const QString& source)
+{
+    // Loaded next to the old systems first: if the file cannot be read, nothing changes.
+    SceneFileLoadResult loaded = LoadSceneFile(m_scene, xml);
+    if (!loaded.ok)
+    {
+        Report(tr("Cannot open the scene %1: %2").arg(source, QString::fromStdString(loaded.error)));
+        return false;
+    }
+    for (const std::string& warning : loaded.warnings)
+    {
+        qWarning().noquote() << "Scene" << source << ":" << QString::fromStdString(warning);
+    }
+
+    ReleaseSelection();
+    // The old systems go with their objects (meshes included); a system under another one goes
+    // with the object at the top.
+    std::vector<SceneObject*> roots;
+    for (const EditableParticleSystem& system : m_systems)
+    {
+        SceneObject* root = system.object;
+        while (root->GetParent() != nullptr)
+        {
+            root = root->GetParent();
+        }
+        if (std::ranges::find(roots, root) == roots.end())
+        {
+            roots.push_back(root);
+        }
+    }
+    m_systems.clear();
+    for (SceneObject* root : roots)
+    {
+        m_scene.DestroyObject(*root);
+    }
+    for (EditableParticleSystem& system : loaded.systems)
+    {
+        m_systems.push_back(std::move(system));
+    }
+    RebuildTree();
+
+    QString message = tr("Opened the scene %1: %n particle system(s)", nullptr, static_cast<int>(m_systems.size()))
+                          .arg(source);
+    if (!loaded.warnings.empty())
+    {
+        message += tr(", %n warning(s) (see the console). First: %1", nullptr,
+                      static_cast<int>(loaded.warnings.size()))
+                       .arg(QString::fromStdString(loaded.warnings.front()));
+    }
+    Report(message);
+    emit SceneOpened();
+    return true;
+}
+
+void ParticleSystemEditor::OpenSceneFromFile()
+{
+    QFileDialog::getOpenFileContent(
+        tr("Scenes (*.xml);;All files (*)"),
+        [this, guard = QPointer<ParticleSystemEditor>(this)](const QString& fileName, const QByteArray& content) {
+            if (!guard.isNull() && !fileName.isEmpty())
+            {
+                OpenScene(std::string_view(content.constData(), static_cast<size_t>(content.size())), fileName);
+            }
+        },
+        this);
+}
+
+void ParticleSystemEditor::SaveSceneToFile()
+{
+    const std::string xml = SaveScene();
+    const QString fileName = QStringLiteral("scene.xml");
+    // Web: the browser saves (or asks where to save) the file; desktop: a save dialog.
+    QFileDialog::saveFileContent(QByteArray(xml.data(), static_cast<qsizetype>(xml.size())), fileName, this);
+    Report(tr("Saved the scene as %1 (%2 KB): %n particle system(s)", nullptr, static_cast<int>(m_systems.size()))
+               .arg(fileName)
+               .arg((xml.size() + 1023) / 1024));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Systems in the scene
 // ---------------------------------------------------------------------------------------------
@@ -784,11 +887,16 @@ void ParticleSystemEditor::AddNewSystem()
 
 EditableParticleSystem& ParticleSystemEditor::AddSystem(std::shared_ptr<ParticleSystemAsset> asset)
 {
+    return AddSystemAt(std::move(asset), FindFreePosition());
+}
+
+EditableParticleSystem& ParticleSystemEditor::AddSystemAt(std::shared_ptr<ParticleSystemAsset> asset,
+                                                          const Float3& position)
+{
     if (asset->name.empty())
     {
         asset->name = "Particle System";
     }
-    const Float3 position = FindFreePosition();
     SceneObject& object = m_scene.CreateObject(asset->name);
     object.SetLocalTransform({ .position = position });
 
@@ -802,6 +910,30 @@ EditableParticleSystem& ParticleSystemEditor::AddSystem(std::shared_ptr<Particle
     const Node select{ NodeKind::System, &system };
     RebuildTree(&select);
     return system;
+}
+
+EditableParticleSystem* ParticleSystemEditor::FindSystem(std::string_view name)
+{
+    const auto it = std::ranges::find(m_systems, name, &EditableParticleSystem::name);
+    return it != m_systems.end() ? &*it : nullptr;
+}
+
+void ParticleSystemEditor::ReplaceAsset(EditableParticleSystem& system, std::shared_ptr<ParticleSystemAsset> asset)
+{
+    ReleaseSelection();
+    system.component->SetAsset(asset);
+    system.name = asset->name;
+    system.object->SetName(system.name);
+    system.asset = std::move(asset);
+
+    const Node select{ NodeKind::System, &system };
+    RebuildTree(&select);
+}
+
+void ParticleSystemEditor::DeleteSystem(EditableParticleSystem& system)
+{
+    ReleaseSelection();
+    RemoveSystem(system);
 }
 
 Float3 ParticleSystemEditor::FindFreePosition() const

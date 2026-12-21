@@ -1,0 +1,41 @@
+{ "name": "Fire",
+  "emitters": [
+    { "name":"Flames","maxParticles":64,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":1.6,"softFadeDistance":0.25,"texture":"flame_8x8.png","frameWidth":192,"frameHeight":192,"playback":"OverLifetime"},
+      "modules": [
+        {"type":"SpawnRate","rate":14},
+        {"type":"ConeShape","angle":8,"radius":0.25,"speed":[0.3,0.6]},
+        {"type":"InitLifetime","lifetime":[0.8,1.2]},
+        {"type":"InitSize","size":[1.6,2.1]},
+        {"type":"InitRotation","angle":[-12,12]},
+        {"type":"InitColor","colorA":[1,0.55,0.25,1],"colorB":[1,0.75,0.45,1]},
+        {"type":"Gravity","acceleration":[0,0.8,0]},
+        {"type":"SizeOverLife","curve":[[0,0.7],[0.3,1],[1,0.6]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.15,[1,1,1,0.75]],[0.7,[1,1,1,0.55]],[1,[1,1,1,0]]]},
+        {"type":"Light","intensity":4,"radiusScale":2.4,"maxLights":4}
+      ] },
+    { "name":"Embers","maxParticles":128,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":8},
+      "modules": [
+        {"type":"SpawnRate","rate":22},
+        {"type":"ConeShape","radius":0.25,"speed":[0.8,1.8]},
+        {"type":"InitLifetime","lifetime":[1.2,2.4]},
+        {"type":"InitSize","size":[0.025,0.045]},
+        {"type":"InitColor","colorA":[1,0.55,0.15,1],"colorB":[1,0.75,0.3,1]},
+        {"type":"Gravity","acceleration":[0,0.4,0]},
+        {"type":"Drag","drag":0.6},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.1,[1,1,1,1]],[0.6,[1,0.6,0.4,0.8]],[1,[0.8,0.2,0.1,0]]]}
+      ] },
+    { "name":"Heat Haze","maxParticles":32,"offset":[0,0.9,0],
+      "renderer": {"type":"Sprite","blendMode":"Distortion","softFadeDistance":0.3,"distortionStrength":0.03,"texture":"heat_haze.png"},
+      "modules": [
+        {"type":"SpawnRate","rate":7},
+        {"type":"ConeShape","angle":10,"radius":0.2,"speed":[0.5,0.8]},
+        {"type":"InitLifetime","lifetime":[1.8,2.4]},
+        {"type":"InitSize","size":[1.2,1.6]},
+        {"type":"InitRotation","angle":[0,360]},
+        {"type":"RotationOverLife","speed":[20,50],"randomDirection":true},
+        {"type":"SizeOverLife","curve":[[0,0.7],[1,1.3]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.25,[1,1,1,1]],[1,[1,1,1,0]]]}
+      ] }
+  ] }

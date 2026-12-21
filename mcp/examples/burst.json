@@ -1,0 +1,16 @@
+{ "name": "Burst",
+  "emitters": [
+    { "name":"Pop","maxParticles":600,
+      "renderer": {"type":"Sprite","blendMode":"AlphaBlend"},
+      "modules": [
+        {"type":"SpawnBurst","time":0.5,"count":300,"interval":1.5},
+        {"type":"SphereShape","radius":0.55,"surfaceOnly":true,"speed":[0.4,0.9]},
+        {"type":"InitLifetime","lifetime":[0.9,1.3]},
+        {"type":"InitSize","size":[0.14,0.255]},
+        {"type":"InitColor","colorA":[0.55,0.85,1,1],"colorB":[0.9,0.6,1,1]},
+        {"type":"Drag","drag":2},
+        {"type":"Gravity","acceleration":[0,-0.3,0]},
+        {"type":"SizeOverLife","curve":[[0,1],[1,0.5]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[0.7,[1,1,1,0.8]],[1,[1,1,1,0]]]}
+      ] }
+  ] }

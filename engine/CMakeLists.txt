@@ -37,6 +37,7 @@ add_library(particles_engine STATIC
     include/particles/scene/ParticleSystemComponent.h
     include/particles/scene/Scene.h
     include/particles/scene/SceneObject.h
+    include/particles/scene/SceneXml.h
     include/particles/scene/TranslateGizmo.h
     include/particles/simulation/EmitterModule.h
     include/particles/simulation/GpuSimulation.h
@@ -92,6 +93,7 @@ add_library(particles_engine STATIC
     src/scene/Lighting.cpp
     src/scene/ParticleSystemComponent.cpp
     src/scene/Scene.cpp
+    src/scene/SceneXml.cpp
     src/scene/TranslateGizmo.cpp
 
     src/simulation/Modules.cpp

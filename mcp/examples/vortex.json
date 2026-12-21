@@ -1,0 +1,16 @@
+{ "name": "Vortex",
+  "emitters": [
+    { "name":"Dust","maxParticles":32768,"simulationTarget":"GPU",
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":2,"alignment":"Velocity"},
+      "modules": [
+        {"type":"SpawnRate","rate":6000},
+        {"type":"ConeShape","angle":10,"radius":1.7,"speed":[0.2,0.6]},
+        {"type":"InitLifetime","lifetime":[3,4.5]},
+        {"type":"InitSize","size":[0.037,0.05]},
+        {"type":"InitColor","colorA":[1,0.5,0.15,0.5],"colorB":[1,0.85,0.45,0.5]},
+        {"type":"VectorField","field":{"generator":"Vortex","resolution":32,"frequency":3,"seed":1},"intensity":3.5,"tightness":0.5,"scale":2,"offset":[0,2,0]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.1,[1,1,1,1]],[0.75,[1,0.8,0.7,0.8]],[1,[1,0.6,0.5,0]]]},
+        {"type":"Light","radiusScale":30,"maxLights":16},
+        {"type":"SizeOverVelocity","lengthPerSpeed":0.075,"maxStretch":12}
+      ] }
+  ] }

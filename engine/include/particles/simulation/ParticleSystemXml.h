@@ -1,12 +1,15 @@
 #pragma once
 
 #include "particles/core/Image.h"
+#include "particles/core/Xml.h"
 #include "particles/simulation/ParticleSystemAsset.h"
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace particles {
@@ -33,8 +36,47 @@ namespace particles {
 // one, otherwise the raw RGBA8 pixels (encoding="rgba8" with width and height). Meshes embed
 // their model file: <Mesh id="mesh" name="crystal.fbx" encoding="file">...Base64...</Mesh>,
 // read back with LoadFbxMesh; meshes made in memory have no file and are not saved.
+//
+// In a document that holds several assets (a scene file, SceneXml.h) the files are not embedded
+// where they are used: they are kept once each in an XmlFileTable, and textures, meshes and
+// vector fields name theirs by id: <Texture id="texture" name="flame_8x8.png" file="3"/>.
 
 std::string SaveParticleSystemXml(const ParticleSystemAsset& asset);
+
+struct Mesh;
+struct VectorField;
+
+// The files of a document that holds several assets. Assets that share a file also share what
+// was decoded from it, so a texture used by many emitters is one image (and one GPU texture).
+struct XmlFileTable
+{
+    struct File
+    {
+        std::string id;
+        std::string name;
+        std::vector<uint8_t> bytes;
+    };
+    std::vector<File> files;
+
+    // Decoded on first use, by file id; nullptr when the file could not be decoded.
+    std::unordered_map<std::string, std::shared_ptr<const Image>> images;
+    std::unordered_map<std::string, std::shared_ptr<const Mesh>> meshes;
+    std::unordered_map<std::string, std::shared_ptr<const VectorField>> fields;
+
+    // Saving: the id of the file with these contents, added if it is new.
+    std::string Add(std::string_view name, std::span<const uint8_t> bytes);
+    // Loading: the file with this id, or nullptr.
+    const File* Find(std::string_view id) const;
+};
+
+// The <ParticleSystem> element of the format, for documents that contain particle systems.
+// With `files` the asset's files go to the table, without it they are embedded.
+XmlElement WriteParticleSystemElement(const ParticleSystemAsset& asset, XmlFileTable* files);
+// Reads a <ParticleSystem> element (never fails: what cannot be read becomes a warning).
+// `files` gives the files that file="id" attributes refer to.
+std::shared_ptr<ParticleSystemAsset> ReadParticleSystemElement(const XmlElement& element,
+                                                               const ImageDecoder& decodeImage, XmlFileTable* files,
+                                                               std::vector<std::string>& warnings);
 
 struct ParticleSystemLoadResult
 {

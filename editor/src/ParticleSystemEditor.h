@@ -5,6 +5,9 @@
 #include <QWidget>
 
 #include <list>
+#include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 class ParameterTable;
@@ -25,7 +28,8 @@ class Scene;
 //   tree        system > emitter > Renderer and Spawn / Initialize / Update > modules
 //               (a module's check box enables or disables it);
 //   properties  the selected node's parameters as a table of editor widgets;
-//   buttons     add a particle system to the scene, import one from an XML file, export the
+//   buttons     open a scene file in place of every system, save them all as one; add a
+//               particle system to the scene, import one from an XML file, export the
 //               selected one to XML; add an emitter, add a module, remove the selection
 //               (a system leaves the scene), restart a system.
 // Edits change the assets in place, so the running systems react at once; changes that
@@ -42,8 +46,26 @@ public:
                          QWidget* parent = nullptr);
     ~ParticleSystemEditor() override;
 
+    // For EditorAutomation: what the panel's buttons do, by name instead of by selection.
+    const std::list<EditableParticleSystem>& GetSystems() const { return m_systems; }
+    // The first system of that name, or nullptr.
+    EditableParticleSystem* FindSystem(std::string_view name);
+    // Plays `asset` in place of what `system` played, where it stands, and selects it.
+    void ReplaceAsset(EditableParticleSystem& system, std::shared_ptr<particles::ParticleSystemAsset> asset);
+    EditableParticleSystem& AddSystemAt(std::shared_ptr<particles::ParticleSystemAsset> asset,
+                                        const particles::Float3& position);
+    void DeleteSystem(EditableParticleSystem& system);
+
+    // Every system as a scene file (SceneFile.h).
+    std::string SaveScene() const;
+    // Replaces every system with those of a scene file; `source` names it in messages. False
+    // (and nothing changed) when the file cannot be read.
+    bool OpenScene(std::string_view xml, const QString& source);
+
 signals:
     void MessageReported(const QString& message);
+    // The systems were replaced by those of a scene file.
+    void SceneOpened();
 
 private:
     enum class NodeKind
@@ -87,10 +109,14 @@ private:
     // Gives the emitter a renderer of type GetRendererTypes()[typeIndex] (sprite, ribbon, ...).
     void ChangeRendererType(EditableParticleSystem* system, particles::EmitterAsset* emitter, int typeIndex);
     void RestartSelected();
+    // The table and the gizmo reference values of the selection: before these go away.
+    void ReleaseSelection();
     void AddNewSystem();
     void RemoveSystem(EditableParticleSystem& system);
     void ImportSystem();
     void ExportSelected();
+    void OpenSceneFromFile();
+    void SaveSceneToFile();
     // Puts a system playing `asset` into the scene at a free spot and selects it.
     EditableParticleSystem& AddSystem(std::shared_ptr<particles::ParticleSystemAsset> asset);
     particles::Float3 FindFreePosition() const;
@@ -115,6 +141,8 @@ private:
     QPushButton* m_addModuleButton = nullptr;
     QPushButton* m_removeButton = nullptr;
     QPushButton* m_restartButton = nullptr;
+    QPushButton* m_openSceneButton = nullptr;
+    QPushButton* m_saveSceneButton = nullptr;
     QPushButton* m_addSystemButton = nullptr;
     QPushButton* m_importButton = nullptr;
     QPushButton* m_exportButton = nullptr;

@@ -77,6 +77,7 @@ public:
     const ParticleSystemAsset& GetAsset() const { return *m_asset; }
     std::span<const EmitterInstance> GetEmitters() const { return m_emitters; }
     uint32_t GetParticleCount() const;
+    uint64_t GetSeed() const { return m_seed; }
 
 private:
     std::shared_ptr<const ParticleSystemAsset> m_asset;

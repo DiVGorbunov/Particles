@@ -9,6 +9,11 @@ ParticleSystemComponent::ParticleSystemComponent(std::shared_ptr<const ParticleS
 {
 }
 
+void ParticleSystemComponent::SetAsset(std::shared_ptr<const ParticleSystemAsset> asset)
+{
+    m_instance = ParticleSystemInstance(std::move(asset), m_instance.GetSeed());
+}
+
 void ParticleSystemComponent::Update(float deltaTime)
 {
     m_instance.Update(deltaTime, GetOwner().GetWorldTransform());

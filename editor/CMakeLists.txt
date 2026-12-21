@@ -11,6 +11,8 @@ qt_add_executable(particles_editor
     src/CinematicCamera.h
     src/DemoScene.cpp
     src/DemoScene.h
+    src/EditorAutomation.cpp
+    src/EditorAutomation.h
     src/EngineHost.cpp
     src/EditableParticleSystem.h
     src/EngineHost.h
@@ -24,6 +26,8 @@ qt_add_executable(particles_editor
     src/ParameterTable.h
     src/ParticleSystemEditor.cpp
     src/ParticleSystemEditor.h
+    src/SceneFile.cpp
+    src/SceneFile.h
     src/ViewportCameraController.cpp
     src/ViewportCameraController.h
     src/ViewportInput.cpp
@@ -36,20 +40,23 @@ target_link_libraries(particles_editor PRIVATE
     Particles::Engine
     Qt6::Widgets
 )
+if(EMSCRIPTEN)
+    target_link_libraries(particles_editor PRIVATE embind) # EditorAutomation
+endif()
 particles_set_compile_options(particles_editor)
 
-# Demo assets compiled into the executable as Qt resources (":/textures/...", ":/models/...").
-qt_add_resources(particles_editor "demo_assets"
+# The built-in assets, compiled into the executable as Qt resources: the scene the editor starts
+# with (":/scene.xml") and the textures and models it and the demo use (":/textures/...",
+# ":/models/..."). A file added to these folders is picked up at the next configure.
+file(GLOB_RECURSE PARTICLES_EDITOR_ASSETS CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+    assets/scene.xml
+    assets/models/*
+    assets/textures/*
+)
+qt_add_resources(particles_editor "editor_assets"
     PREFIX "/"
     BASE assets
-    FILES
-        assets/models/crystal.fbx
-        assets/models/rock.fbx
-        assets/textures/explosion_8x6.png
-        assets/textures/fireball_5x4.png
-        assets/textures/flame_8x8.png
-        assets/textures/smoke_5x5.png
-        assets/textures/teal_burst_8x8.jpg
+    FILES ${PARTICLES_EDITOR_ASSETS}
 )
 
 set_target_properties(particles_editor PROPERTIES

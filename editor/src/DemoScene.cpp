@@ -19,41 +19,6 @@ using namespace particles;
 
 namespace {
 
-// A distortion map for heat haze (see BlendMode::Distortion): smooth, wavy offsets made of a few
-// interfering sine waves, fading out towards the edge of the inscribed circle. Made in memory,
-// so it is saved into exported systems as raw pixels.
-std::shared_ptr<const Image> CreateHeatHazeImage()
-{
-    constexpr uint32_t kSize = 128;
-    constexpr float kTau = 2.0f * kPi;
-    auto image = std::make_shared<Image>();
-    image->name = "Heat haze (generated)";
-    image->width = kSize;
-    image->height = kSize;
-    image->pixels.resize(kSize * kSize * 4);
-    for (uint32_t y = 0; y < kSize; ++y)
-    {
-        for (uint32_t x = 0; x < kSize; ++x)
-        {
-            const float u = (static_cast<float>(x) + 0.5f) / kSize;
-            const float v = (static_cast<float>(y) + 0.5f) / kSize;
-            const float r = std::sqrt((u * 2.0f - 1.0f) * (u * 2.0f - 1.0f) + (v * 2.0f - 1.0f) * (v * 2.0f - 1.0f));
-            const float edge = std::clamp((1.0f - r) / 0.6f, 0.0f, 1.0f);
-            const float fade = edge * edge * (3.0f - 2.0f * edge);
-            const float dx = 0.6f * std::sin(u * kTau * 3.0f + 1.5f * std::sin(v * kTau * 2.0f)) +
-                             0.4f * std::sin((u + v) * kTau * 5.0f + 1.3f);
-            const float dy = 0.6f * std::sin(v * kTau * 3.0f + 1.5f * std::sin(u * kTau * 2.0f + 0.7f)) +
-                             0.4f * std::sin((u - v) * kTau * 4.0f + 2.1f);
-            uint8_t* pixel = &image->pixels[(y * kSize + x) * 4];
-            pixel[0] = static_cast<uint8_t>(std::lround(128.0f + 127.0f * std::clamp(dx, -1.0f, 1.0f)));
-            pixel[1] = static_cast<uint8_t>(std::lround(128.0f + 127.0f * std::clamp(dy, -1.0f, 1.0f)));
-            pixel[2] = 128;
-            pixel[3] = static_cast<uint8_t>(std::lround(255.0f * fade));
-        }
-    }
-    return image;
-}
-
 // The ground's texture: square stone slabs, four by four (the texture spans 4 units, so a slab
 // is one unit, like the grid's major cells), each a slightly different tone, with grainy noise
 // and dark joints between them. sRGB, made in memory.
@@ -590,7 +555,9 @@ std::shared_ptr<ParticleSystemAsset> CreateFireAsset()
     haze.offset = { 0.0f, 0.9f, 0.0f };
     auto& hazeSprites = haze.SetRenderer<SpriteRendererDesc>();
     hazeSprites.blendMode = BlendMode::Distortion;
-    hazeSprites.texture = CreateHeatHazeImage();
+    // A distortion map: smooth, wavy offsets (red and green around 128) made of a few interfering
+    // sine waves, its alpha fading out towards the edge of the inscribed circle.
+    hazeSprites.texture = LoadImage(QStringLiteral(":/textures/heat_haze.png"));
     hazeSprites.distortionStrength = 0.03f;
     hazeSprites.softFadeDistance = 0.3f;
     haze.AddModule<SpawnRateModule>().rate = 7.0f;
@@ -866,6 +833,14 @@ void AddMeshes(Scene& scene, SceneObject& parent, const char* name, const std::s
 
 } // namespace
 
+void CreateStage(Scene& scene)
+{
+    // A little below the reference grid, so the grid stays on top.
+    SceneObject& ground = scene.CreateObject("Ground");
+    ground.SetLocalTransform({ .position = { 0.0f, -0.01f, 0.0f } });
+    ground.AddComponent<MeshComponent>(CreateGroundMesh(120.0f));
+}
+
 std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
 {
     std::vector<EditableParticleSystem> systems;
@@ -888,11 +863,6 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
         add(object, std::move(asset), seed);
         return object;
     };
-
-    // The ground everything stands on, a little below the reference grid so the grid stays on top.
-    SceneObject& ground = scene.CreateObject("Ground");
-    ground.SetLocalTransform({ .position = { 0.0f, -0.01f, 0.0f } });
-    ground.AddComponent<MeshComponent>(CreateGroundMesh(120.0f));
 
     // FBX models with their textures embedded (made by tools/make-demo-models.py).
     const std::shared_ptr<const Mesh> crystal = LoadMesh(QStringLiteral(":/models/crystal.fbx"));
@@ -937,34 +907,43 @@ std::vector<EditableParticleSystem> CreateDemoScene(Scene& scene)
     return systems;
 }
 
-std::vector<CinematicShot> CreateDemoShots(const std::vector<EditableParticleSystem>& systems)
+std::vector<CinematicShot> CreateDemoShots(const Scene& scene)
 {
     std::vector<CinematicShot> shots;
-    // The whole scene first (yaw 0 looks along -Z, a positive yaw from the right).
-    shots.push_back({ .view = { .pivot = { 0.0f, 1.0f, -1.0f }, .yawDegrees = -15.0f, .pitchDegrees = -14.0f,
-                                .distance = 14.0f } });
+    // The whole scene first (yaw 0 looks along -Z, a positive yaw from the right), from the
+    // Solar Confluence on the left (x = -10) to the Violet Pulsar on the right (x = 9).
+    shots.push_back({ .view = { .pivot = { -0.5f, 1.0f, -1.5f }, .yawDegrees = -12.0f, .pitchDegrees = -15.0f,
+                                .distance = 18.0f } });
     // `height` is the middle of the effect above its object. The angles keep the camera out of
     // the neighbours: the blasts in front (z = 4) reach about 2 units around them.
     const auto show = [&](std::string_view name, float height, float yaw, float pitch, float distance,
                           float turn = 2.5f) {
-        const auto system = std::ranges::find(systems, name, &EditableParticleSystem::name);
-        if (system != systems.end())
+        const auto object = std::ranges::find_if(scene.GetObjects(), [name](const auto& candidate) {
+            return candidate->GetParent() == nullptr && candidate->GetName() == name &&
+                   candidate->template GetComponent<ParticleSystemComponent>() != nullptr;
+        });
+        if (object != scene.GetObjects().end())
         {
-            shots.push_back({ .target = system->object,
+            shots.push_back({ .target = object->get(),
                               .view = { .pivot = { 0.0f, height, 0.0f }, .yawDegrees = yaw, .pitchDegrees = pitch,
                                         .distance = distance },
                               .turnDegreesPerSecond = turn });
         }
     };
+    // The effects made over MCP (editor/assets/scene.xml) are in the tour too, each from the open side.
+    show("Solar Confluence", 1.8f, -25.0f, -12.0f, 6.5f);
     show("Sparks", 0.8f, -30.0f, -12.0f, 4.2f);
     show("Streaks", 0.7f, -40.0f, -10.0f, 3.8f, -2.5f);
     show("Explosion", 0.2f, -12.0f, -8.0f, 3.8f);
     show("Fireball", 0.2f, 15.0f, -8.0f, 3.8f);
+    show("Arcane Portal", 1.0f, 15.0f, -6.0f, 4.0f);
     show("Flipbook", 0.0f, 40.0f, -12.0f, 4.0f);
     show("Smoke", 1.5f, 40.0f, -10.0f, 5.0f, -4.0f); // with the ribbons around it
+    show("Violet Pulsar", 1.1f, 25.0f, -8.0f, 5.0f);
     show("Vortex", 2.2f, 22.0f, -6.0f, 8.0f);
     show("Crystals", 0.8f, 20.0f, -12.0f, 4.2f, -3.0f);
     show("Curl Noise", 0.0f, -28.0f, -6.0f, 7.5f, -2.5f);
+    show("Magic Torch", 0.55f, 10.0f, -10.0f, 2.2f);
     show("Fire", 0.6f, 60.0f, -12.0f, 3.4f);
     show("Burst", 0.0f, 155.0f, -8.0f, 4.0f); // from behind, against the blasts
     return shots;

@@ -1,0 +1,17 @@
+{ "name": "Streaks",
+  "emitters": [
+    { "name":"Streaks",
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":4,"alignment":"Velocity"},
+      "modules": [
+        {"type":"SpawnRate","rate":500},
+        {"type":"ConeShape","angle":35,"radius":0.02,"speed":[2.5,4]},
+        {"type":"InitLifetime","lifetime":[0.6,1.1]},
+        {"type":"InitSize","size":[0.037,0.04]},
+        {"type":"Gravity","acceleration":[0,-4,0]},
+        {"type":"Drag","drag":0.8},
+        {"type":"SizeOverLife","curve":[[0,1],[1,0.6]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,0.95,0.7,1]],[0.6,[1,0.6,0.2,1]],[1,[1,0.3,0.1,0]]]},
+        {"type":"Light","intensity":4,"radiusScale":45,"maxLights":6},
+        {"type":"SizeOverVelocity","lengthPerSpeed":0.076,"maxStretch":12}
+      ] }
+  ] }

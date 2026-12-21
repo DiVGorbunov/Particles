@@ -18,7 +18,7 @@ the map: read it first, and open README sections or code only for the area you a
   It force-replaces `gh-pages` with one commit. Pages caches files for 10 min (`max-age=600`), so a browser
   that had the old site may pair the old `.js` with the new `.wasm` and fail with `LinkError`: it's a cache
   problem, not a bug. The user does **not** want cache-busting.
-- No unit tests. Verify by building, loading the page and reading the console
+- No unit tests for the engine; the MCP server has `node --test mcp/test.mjs`. Verify by building, loading the page and reading the console
   (`[particles][error]` lines; shader compile errors print the GLSL line).
 
 ## Repository map
@@ -32,13 +32,15 @@ engine/include/particles/   public API
   scene/       Scene (+ `lighting`), SceneObject (transform + hierarchy), CameraComponent
                (+ PostProcessSettings, Tonemapper, OIT switch), Lighting.h (LightingSettings: sun,
                ambient, shadows, fog), TranslateGizmo.h (move gizmo state + ray picking, `Scene::gizmo`),
-               ParticleSystemComponent, MeshComponent
+               ParticleSystemComponent, MeshComponent, SceneXml.h (scene files: objects with particle
+               systems, meshes, children; asset files once each at the end, or `library="path"` refs)
   simulation/  ParticleSystemAsset/EmitterAsset, EmitterModule (base classes per stage),
                Modules.h (all module classes + GetModuleTypes registry), Renderers.h (RendererDesc
                types + BlendMode), Parameters.h (ParameterVisitor reflection), ParticleData (SoA),
                ParticleSystemInstance, GpuSimulation.h (GpuSimulationDesc), ParticleSystemXml
+               (+ XmlFileTable and Write/ReadParticleSystemElement for documents with many assets)
 engine/src/
-  core/        Engine.cpp (Init/Tick/Shutdown), Fbx.cpp (ufbx), Xml.cpp, VectorField.cpp
+  core/        Engine.cpp (Init/Tick/Shutdown; Step(dt) = one fixed step, Tick calls it), Fbx.cpp (ufbx), Xml.cpp, VectorField.cpp
   simulation/  Modules.cpp (module logic + Reflect + registry), Renderers.cpp (type registry,
                Reflect), ParticleSystemInstance.cpp (CPU sim, spawn, GPU slot bookkeeping),
                ParticleSystemXml.cpp (load/save), ParticleSystemAsset.cpp (ChangeRendererType)
@@ -73,17 +75,31 @@ engine/src/
                (format tables), HandlePool.h
 editor/src/    main.cpp, EngineHost (rAF/QTimer tick), MainWindow, ParticleSystemEditor (tree +
                buttons, Camera node), ParameterTable (one editor widget per visitor type),
-               DemoScene.cpp (all demo assets and placement), ViewportCameraController/ViewportInput
+               SceneFile (scene files with editor/assets as the library; CreateStartupScene loads
+               ":/scene.xml", else the code demo), DemoScene.cpp (CreateStage = ground; CreateDemoScene =
+               the 12 systems built in code, shown with ?demo; CreateDemoShots finds shots by object
+               name), ViewportCameraController/ViewportInput
                (orbit camera, DOM mouse + touch events: 1 finger orbit/gizmo, 2 fingers pinch
                zoom + pan; left press on a gizmo handle goes to ViewportGizmo),
                CinematicCamera (flight over a list of shots, `CreateDemoShots` in DemoScene.cpp; drives
                the camera controller each EngineHost::FrameStarting, user input ends it),
                ViewportGizmo (drag along axis/plane; target = selected system or emitter, set by
                ParticleSystemEditor::UpdateGizmoTarget), ImageLoader/MeshLoader, EditableParticleSystem.h
+               EditorAutomation (embind functions editor* on the page's module, used by
+               mcp/web/bridge.js: list/load/save/remove/frame/restart/step/report, saveScene/openScene;
+               stage at z=26)
 editor/web/index.html  page: #qt-ui (Qt) and #viewport (engine canvas) are separate elements;
                        #viewport has touch-action: none; under 900px wide the layout stacks;
                        #toggle-ui hides the panel (class ui-hidden on #app)
-editor/assets/  textures/*.png, models/*.fbx (made by tools/make-demo-models.py in Blender)
+mcp/           MCP server for AI models, plain Node (no npm): server.mjs (stdio, or --http; serves the
+               editor at :8090 with web/bridge.js injected), lib/ (protocol, tools, effect.mjs JSON<->XML
+               + checks, effects.mjs storage in effects/ + lint, editor-link.mjs HTTP/SSE, assets, edits,
+               text), engine_tool.cpp (engine built for Node, target particles_tool: describeEngine,
+               checkParticleSystem = load + simulate), guide.md (what models read), examples/*.json
+               (demo effects, regenerate via get_particle_system), test.mjs
+editor/assets/  scene.xml (the startup scene, saved by the editor), textures/ (demo sheets, heat_haze.png,
+                the MCP effects' solstice_*, violet_*, star_glint.png), models/*.fbx (made by
+                tools/make-demo-models.py in Blender). All globbed into Qt resources at configure time.
 ```
 
 ## How a frame is drawn (Renderer::RenderFrame)
@@ -117,7 +133,8 @@ Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear w
 
 - **New module:** class in `Modules.h` deriving `SpawnModule` / `InitializeModule` / `UpdateModule`;
   implement in `Modules.cpp` with `Reflect` (stable `id`s!) and add it to the `GetModuleTypes()` table.
-  Editor and XML pick it up automatically. For GPU emitters an Update module must implement
+  Give it a description in the `Describe<T>` table (models read it over MCP). Editor, XML and MCP pick
+  it up automatically. For GPU emitters an Update module must implement
   `AppendToGpuSimulation` (and GpuParticleRenderer's update shader must support the op), otherwise it is
   skipped with a log line.
 - **Lit renderers:** `RendererDesc::lit` (sprites and meshes reflect it). A type renderer keeps
@@ -140,9 +157,15 @@ Color pipeline: textures sampled as `RGBA8UnormSrgb`; vertex colors → linear w
   read/write in `ParticleSystemXml.cpp`.
 - **New post effect / setting:** `PostProcessSettings` (+ `Reflect`) in CameraComponent, constants and
   shader in `PostProcess.cpp`. The Camera node in the editor shows `Reflect` output automatically.
-- **Demo content:** everything is in `editor/src/DemoScene.cpp` (`Create*Asset` functions, `place(...)`
-  list with positions: front row z=0, fire/explosion row z=±4, crystals row z=-8). `CreateDemoShots` below it
-  has the cinematic camera's shot of each system: add or adjust one when a system is added or moved.
+- **Startup scene:** the editor starts with `editor/assets/scene.xml` (16 systems, their positions are
+  there). To change it: arrange the systems in the editor, `Save scene...` (or `editorSaveScene()` on the
+  page), replace the file, build. Put new textures into `editor/assets/textures/` first, so the scene
+  refers to them (a library file is found by its bytes) instead of embedding them.
+- **Demo content:** the 12 systems built in code are in `editor/src/DemoScene.cpp` (`Create*Asset`,
+  `place(...)`: front row z=0, fire/explosion row z=±4, crystals row z=-8), seen with `?demo`. A change
+  there reaches the startup scene only when that is saved again (or edited by hand: it is text).
+  `CreateDemoShots` has the cinematic camera's shot of each system by name (the MCP effects too): add
+  or adjust one when a system is added or moved.
 
 ## Gotchas (learned the hard way)
 

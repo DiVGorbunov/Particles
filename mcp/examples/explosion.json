@@ -1,0 +1,48 @@
+{ "name": "Explosion",
+  "emitters": [
+    { "name":"Core","maxParticles":4,
+      "renderer": {"type":"Sprite","blendMode":"AlphaBlend","texture":"explosion_8x6.png","frameWidth":192,"frameHeight":192,"playback":"OverLifetime"},
+      "modules": [
+        {"type":"SpawnBurst","time":0.3,"count":1,"interval":2.5},
+        {"type":"SphereShape","speed":[0,0]},
+        {"type":"InitLifetime","lifetime":[1.8,1.8]},
+        {"type":"InitSize","size":[2.4,2.6]},
+        {"type":"InitRotation","angle":[0,360]},
+        {"type":"Gravity","acceleration":[0,0.4,0]},
+        {"type":"SizeOverLife","curve":[[0,0.6],[0.25,1],[1,1.25]]}
+      ] },
+    { "name":"Puffs","maxParticles":16,
+      "renderer": {"type":"Sprite","blendMode":"AlphaBlend","texture":"explosion_8x6.png","frameWidth":192,"frameHeight":192,"playback":"OverLifetime"},
+      "modules": [
+        {"type":"SpawnBurst","time":0.35,"count":5,"interval":2.5},
+        {"type":"SphereShape","radius":0.3,"surfaceOnly":true,"speed":[0.8,1.5]},
+        {"type":"InitLifetime","lifetime":[1.2,1.6]},
+        {"type":"InitSize","size":[0.9,1.3]},
+        {"type":"InitRotation","angle":[0,360]},
+        {"type":"Drag","drag":2},
+        {"type":"Gravity","acceleration":[0,0.5,0]},
+        {"type":"SizeOverLife","curve":[[0,0.6],[0.3,1],[1,1.3]]},
+        {"type":"RotationOverLife","speed":[20,60],"randomDirection":true}
+      ] },
+    { "name":"Shockwave","maxParticles":4,
+      "renderer": {"type":"Sprite","blendMode":"Distortion","softFadeDistance":0.3,"distortionStrength":0.075},
+      "modules": [
+        {"type":"SpawnBurst","time":0.3,"count":1,"interval":2.5},
+        {"type":"SphereShape","radius":0,"speed":[0,0]},
+        {"type":"InitLifetime","lifetime":[0.7,0.7]},
+        {"type":"InitSize","size":[5,5]},
+        {"type":"SizeOverLife","curve":[[0,0.15],[0.4,0.75],[1,1]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[0.5,[1,1,1,0.6]],[1,[1,1,1,0]]]}
+      ] },
+    { "name":"Flash","maxParticles":4,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":0},
+      "modules": [
+        {"type":"SpawnBurst","time":0.3,"count":1,"interval":2.5},
+        {"type":"SphereShape","speed":[0,0]},
+        {"type":"InitLifetime","lifetime":[0.9,0.9]},
+        {"type":"InitSize","size":[1,1]},
+        {"type":"InitColor","colorA":[1,0.6,0.3,1],"colorB":[1,0.6,0.3,1]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[0.25,[1,0.8,0.6,0.6]],[1,[1,0.5,0.3,0]]]},
+        {"type":"Light","intensity":14,"radiusScale":7,"maxLights":1}
+      ] }
+  ] }

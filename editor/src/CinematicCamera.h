@@ -41,6 +41,8 @@ public:
     // Starts with a flight from the current view to the first shot.
     void SetActive(bool active);
     bool IsActive() const { return m_active; }
+    // For a scene with other objects (one that was opened).
+    void SetShots(std::vector<CinematicShot> shots);
 
     // Once per frame, before the scene is drawn.
     void Update();

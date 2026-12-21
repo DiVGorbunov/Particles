@@ -1,0 +1,13 @@
+{ "name": "Flipbook",
+  "emitters": [
+    { "name":"Teal Bursts","maxParticles":16,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":2,"texture":"teal_burst_8x8.jpg","frameWidth":128,"frameHeight":128,"framesPerSecond":32,"loop":false},
+      "modules": [
+        {"type":"SpawnRate","rate":2.5},
+        {"type":"SphereShape","radius":0.4,"speed":[0.05,0.15]},
+        {"type":"InitLifetime","lifetime":[2,2]},
+        {"type":"InitSize","size":[0.7,1]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.1,[1,1,1,1]],[0.6,[1,1,1,1]],[1,[1,1,1,0]]]},
+        {"type":"Light","color":[0.25,1,0.9,1],"radiusScale":3.5,"maxLights":5}
+      ] }
+  ] }

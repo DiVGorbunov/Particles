@@ -2,17 +2,18 @@
 
 A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on the web and DirectX 12 on the desktop.
 
-**Live demo:** https://divgorbunov.github.io/Particles/ (a desktop browser with WebGL 2.0; about 10 MB to download).
+**Live demo:** https://divgorbunov.github.io/Particles/ (a desktop browser with WebGL 2.0; about 18 MB to download).
 
 [![The demo scene: sprites, ribbons, mesh particles, and GPU particles in curl noise and vortex vector fields](docs/preview.gif)](https://divgorbunov.github.io/Particles/)
 
 ## Current state
 
-- `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`), the scene, the RHI, the renderer and particle simulation on the CPU or the GPU;
+- `particles_engine`: `Engine` (`Init` / `Tick` / `Shutdown`; `Step` advances by a fixed time, for pictures), the scene, the RHI, the renderer and particle simulation on the CPU or the GPU;
 - a scene of objects with components; a particle system is a `ParticleSystemComponent`, the camera is a `CameraComponent`;
 - 3D view: a perspective camera, billboard particles, static meshes, a reference grid on the XZ plane;
 - mouse navigation in the viewport: right button orbits around a point, left button pans along the camera axes, the wheel zooms;
 - a cinematic camera that flies smoothly from effect to effect;
+- **scene files**: the editor saves all its particle systems, where they stand and with the meshes under them, as one XML file and opens such files; it starts with the scene saved in `editor/assets/scene.xml`;
 - an emitter model built from modules in Spawn / Initialize / Update stages, particle data in SoA, a deterministic RNG;
 - an RHI with a **WebGL2** backend: buffers, textures, shaders, pipelines (PSO), render passes, command lists, handles;
 - renderer types (the "type data" of an emitter, as in Unreal's Cascade), chosen per emitter: **Sprite**, **Ribbon** and **Mesh**;
@@ -27,20 +28,24 @@ A particle system editor: a C++20 engine, a Qt 6 UI, rendering with WebGL 2.0 on
 - **order-independent transparency** (weighted blended OIT) for alpha-blended sprites: overlapping translucent systems blend without sorting artifacts; switchable on the camera;
 - **GPU particles**: an emitter can be simulated on the GPU instead (WebGL2 has no compute shaders, so the particles live in float textures and move in render passes); hundreds of thousands of particles at 60 FPS, drawn as sprites;
 - **vector fields**, as in Unreal: a 3D grid of vectors (imported from an `.fga` file or generated: curl noise, a tornado) placed in the emitter as a box that can turn, scale and tile; the Vector Field module pushes particles with it or makes them follow it, on the CPU and on the GPU;
-- the demo: twelve separate systems on a stone floor, under a low evening sun.
+- the demo scene ([editor/assets/scene.xml](editor/assets/scene.xml)): sixteen separate systems on a stone floor, under a low evening sun. Twelve are built in code ([DemoScene.cpp](editor/src/DemoScene.cpp)), four were made by AI models over MCP (see below) and placed among them.
   - Front row along X: a fountain of round sparks, velocity-stretched streaks (additive), periodic bursts (alpha blend), cyan explosions from an 8×8 flipbook texture, and a column of smoke from a 5×5 flipbook texture (alpha blend, the puffs are turned and spin slowly). Around the smoke circle the Ribbons, two comets with glowing trails (ribbons behind orbiting sources, with sprite heads that light the smoke).
   - Second row behind it (z = −4): Explosion, a blast every 2.5 s (8×6 flipbook, fire turning into dark smoke, alpha blend; one big puff with a few small ones around it); Fire, a campfire of flame tongues (8×8 flipbook, additive) with embers flying up and a heat haze above it (distortion); Fireball, a bright flash every 2 s (5×4 flipbook, alpha blend, with additive flying fragments). Explosion and Fireball each send out a shockwave, a distortion ring that warps everything behind it.
   - Third row (z = −8): Crystals, crystal shards thrown up from a crystal cluster that tumble as they fall (opaque mesh particles, the shard model with its own texture), with a soft additive glow. On its sides, GPU particles in vector fields: Curl Noise, about 50 000 motes streaming along a slowly turning curl-noise field that tiles in every direction; Vortex, a dust devil of about 25 000 velocity-stretched particles pulled in at the ground, swirled up the core of a tornado field and thrown out at the top.
+  - Made over MCP: Solar Confluence at the left end of the front row (x = −10), a 4.8 s cycle of a flash, a swirling accretion disk and its collapse into a small ringed planet (19 emitters, mostly single flipbook sprites); Violet Pulsar at the right end (x = 9), a pulsing violet sphere with tendrils and long streamers (12 emitters); Arcane Portal in front, right of the Fireball, two ribbon rings orbiting a glowing core in a cloud of stars; Magic Torch, a small torch flame next to the campfire.
   - Static meshes: a ring of stones around the campfire and the crystal cluster. They are child objects of their particle systems, so they move and go with them.
   - Lights and shadows: the smoke is lit and casts a soft shadow; the campfire flames, the crystal glow, some of the falling sparks and of the streaks, the cyan flipbook bursts, the heads of the ribbons and a flash under every explosion and fireball light the ground and the meshes; the Vortex dust lights the floor with GPU lights; the crystals and the shards cast sun shadows.
 
   Sprites are drawn with instancing.
 - demo textures:
   - the sheets `explosion_8x6.png`, `fireball_5x4.png` and `flame_8x8.png` are repacked onto an even grid of 192 px frames. Nearly transparent pixels take the colour of the nearby fire (an alpha-weighted blur): the source sheets have a white background there, which would show up as a light fringe;
+  - `heat_haze.png` is the campfire's distortion map: signed offsets in red and green around 128, made of a few interfering sine waves, its alpha fading out towards the edge (once generated in code, now a file so that scene files can refer to it);
+  - the textures of the effects made over MCP (`solstice_*`, `violet_*`, `star_glint.png`) were drawn by the models as SVG and rasterized by the editor (MCP `add_texture`);
   - the smoke texture `editor/assets/textures/smoke_5x5.png` (1280×1280, 256 px frames) is the source smoke sheet repacked onto an even grid: the source frame step is about 295 px and its colour was premultiplied by alpha. The colour is converted to straight alpha and made grey, and transparent pixels hold the average grey, so no dark fringe appears with filtering and in mips;
 - demo models: `editor/assets/models/crystal.fbx` (a six-sided crystal, 24 triangles) and `rock.fbx` (a lumpy stone, 80 triangles), each with its painted albedo texture embedded. They are made by [tools/make-demo-models.py](tools/make-demo-models.py) in Blender (`blender -b --factory-startup -P tools/make-demo-models.py`);
 - an emitter can be offset and rotated inside its system, so an effect can be assembled from emitters in different places;
 - `particles_editor` on Qt Widgets (built with Qt for WebAssembly): a particle system panel on the left with a tree of emitters and modules, a parameter table for the selected node, adding and removing systems in the scene, emitters and modules, picking a texture or an FBX model from disk, importing and exporting a system as XML; edits show up in the viewport immediately; a **move gizmo** on the selected system or emitter, as in 3D engines: drag an arrow to move along that axis, or a square between two arrows to move in their plane;
+- an **MCP server** for AI models: a model given a task creates and edits effects with the engine's modules, sees them in the editor and improves them (see below);
 - the **DX12** backend is not implemented yet: CMake says so explicitly when configuring for Windows.
 
 ## Architecture
@@ -108,7 +113,7 @@ The **Hide UI** button in the corner of the viewport hides the panel and gives t
 
 ### Cinematic camera
 
-The **Cinematic camera** button at the top of the panel starts a flight over the demo's effects, in a loop: the whole scene, then each system in turn (the ribbons together with the smoke they circle). Pressing the button again (it now reads **Stop the flight**), or moving the camera by hand, ends the flight, and the camera stays where it was.
+The **Cinematic camera** button at the top of the panel starts a flight over the demo's effects, in a loop: the whole scene, then each system in turn (the ribbons together with the smoke they circle). The shots are in `CreateDemoShots` ([DemoScene.cpp](editor/src/DemoScene.cpp)) and find their systems by name, so after `Open scene...` the flight shows the systems of the new scene that it knows. Pressing the button again (it now reads **Stop the flight**), or moving the camera by hand, ends the flight, and the camera stays where it was.
 
 `CinematicCamera` (`editor/src`) goes through a list of `CinematicShot`s: an object to show, the orbit view it is seen from and how fast that view turns. The camera is never still and its speed never jumps: it turns slowly during a shot, and a flight blends between the two turning views with a smootherstep, going the short way round and backing off in the middle of a long way. Shots follow their objects when these are moved, and shots of removed objects are left out. It drives the same `ViewportCameraController` as the mouse, once per frame (`EngineHost::FrameStarting`). The demo's shots are in `CreateDemoShots` (`DemoScene.cpp`); systems added in the panel are not part of the flight.
 
@@ -145,6 +150,7 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
   - `Restart` restarts the system.
 
   New and imported systems are placed in rows of five in front of the demo row, on its columns (z = 2.5, 5, ...), at the first spot with no other system next to it; the spot of a removed system becomes free again.
+- **Scene:** `Save scene...` saves every system as one scene file (`scene.xml`; see [Scene file format](#scene-file-format-xml)), `Open scene...` replaces every system with those of a scene file (the cinematic camera then tours the new ones). A file that cannot be read changes nothing.
 - **Files:** `Export...` saves the selected system (any of its nodes may be selected) as `<name>.xml`: on the web the browser saves the file, on the desktop a save dialog opens. `Import...` opens a file picker, loads the system and adds it to the scene as a new object, like `+ System`. A parse error is shown at the bottom of the panel with its line number; of the warnings (unknown module, bad value) the first is shown there too, and all of them go to the console.
 - **Edits go straight into the asset**, and the running system picks them up on the next frame. Changes that make live particles invalid (an emitter added or removed, `maxParticles`, the simulation space or the simulation target changed) restart the system.
 - **How the table learns the parameters:** modules and emitter settings report them through `ParameterVisitor` ([Parameters.h](engine/include/particles/simulation/Parameters.h)): `Reflect(visitor)` calls `visitor.Float({ "drag", "Drag" }, drag, {min, max, step})` and so on. A parameter has two names: `id` is a stable key in files, `label` is the caption in the editor and can change without breaking files; enumeration options work the same way (`ChoiceOption`). The engine knows nothing about Qt. The list of all module types for the menu is `GetModuleTypes()` in [Modules.h](engine/include/particles/simulation/Modules.h); each type has a stable `id` for files.
@@ -176,8 +182,34 @@ The left panel of the editor ([ParticleSystemEditor](editor/src/ParticleSystemEd
 - **So is the model** of a Mesh renderer: `<Mesh id="mesh" name="crystal.fbx" encoding="file">` holds the FBX file in Base64 (`Mesh::sourceFile`), and the loader reads it back with `LoadFbxMesh`, decoding its texture with the same `ImageDecoder`. A mesh built in memory has no file and is not saved; the emitter then loads with the default cube.
 - **Vector fields** are saved the cheap way when they can be: a generated field as its recipe, `<VectorField id="field" name="Vortex" generator="Vortex" resolution="32" frequency="3" seed="1"/>`, which the loader generates again (the same recipe gives the same vectors); an imported one as its `.fga` file in Base64 (`encoding="file"`, `VectorField::sourceFile`).
 - **Loading is tolerant:** whatever is missing from the file keeps its default; a bad value, an unknown attribute, element or module type is skipped with a warning (`ParticleSystemLoadResult::warnings`, with the line number). Only invalid XML and a foreign root element are errors.
+- **In a scene file** the files are not embedded where they are used: `XmlFileTable` keeps each once, and a texture, mesh or field names it by id (`<Texture id="texture" name="flame_8x8.png" file="4"/>`). Assets that share a file share what was decoded from it too: one image and one GPU texture for all the emitters that use it. `WriteParticleSystemElement` / `ReadParticleSystemElement` are the element-level functions for such documents.
 - The XML parser and writer are our own, with no dependencies ([core/Xml.h](engine/include/particles/core/Xml.h)): elements, attributes, text, entities, CDATA; comments and `<?...?>` are skipped. Base64 is in [core/Base64.h](engine/include/particles/core/Base64.h).
 - Save → load → save gives a byte-identical file (checked on the demo systems, including Flipbook with its texture).
+
+### Scene file format (XML)
+
+[SceneXml.h](engine/include/particles/scene/SceneXml.h): `SaveSceneXml(objects, library)` and `LoadSceneXml(xml, scene, decodeImage, library)`. A scene file holds objects with their transforms, particle systems (the element of the particle system format, plus the instance's `seed`), static meshes and child objects; the files of all their assets come once each at the end.
+
+```xml
+<Scene version="1">
+  <Object name="Fire" position="-1.25 0 -4" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Fire" seed="7">
+      <Emitter name="Flames" ...><Renderer type="Sprite" ...><Texture id="texture" name="flame_8x8.png" file="4"/></Renderer>...</Emitter>
+    </ParticleSystem>
+    <Object name="Stone 1" position="0.62 0.08 0" rotation="0 10 0" scale="0.36">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+  </Object>
+  <File id="4" name="flame_8x8.png" library="textures/flame_8x8.png"/>
+  <File id="25" name="my_texture.png">...Base64...</File>
+</Scene>
+```
+
+- **Library files.** A file the host has in a library of its own is named by its path there instead of embedded (`SceneLibrary`: `findFile` finds a library file with the same bytes when saving, `readFile` reads it when loading). The editor's library is its built-in assets, `editor/assets/textures` and `models` ([SceneFile.cpp](editor/src/SceneFile.cpp)): the startup scene refers to all its files this way and stays a small text file (about 100 KB), while a scene saved with a texture picked from disk embeds that texture and opens anywhere.
+- **Rotations** are Euler angles in degrees, read back from the quaternion (`Quat::ToEulerDegrees`, the set that turns less around X and Z, rounded to 0.0001°).
+- **Left out:** cameras, meshes made in memory (the ground, which belongs to the editor's stage) and a mesh component's own texture. The editor saves its particle systems' objects, with everything under them; an object without a particle system at the top level of a file is skipped with a warning, since the panel could not show it.
+- **Loading is tolerant**, as for particle systems: what cannot be read is skipped with a warning (with its line); only invalid XML and a foreign root element are errors, and then nothing is added to the scene.
+- **The startup scene.** The editor starts with `editor/assets/scene.xml`, compiled in with the other assets; if it is missing or broken, with the demo built in code. `?demo` in the page's address (`--demo` on the desktop) shows the demo built in code instead, to see a change to `DemoScene.cpp`. To change the startup scene: arrange the systems in the editor, `Save scene...`, put the file at `editor/assets/scene.xml` (and any new texture into `editor/assets/textures`, so that the scene refers to it rather than embeds it) and build again.
 
 ### Particle simulation (`engine/include/particles/simulation`)
 
@@ -321,13 +353,14 @@ cmake/                     platform and backend selection, common flags
 engine/include/particles   public API: core/, rhi/, scene/, simulation/
 engine/src/rhi             RHI implementations (webgl/)
 engine/src/render          renderer on top of the RHI: frame constants, grid, meshes, GPU asset cache, particles (a dispatcher, a renderer per type, GPU particles)
-engine/src/scene           scene, objects, particle system, mesh and camera components
+engine/src/scene           scene, objects, particle system, mesh and camera components, the scene XML format
 engine/src/core            engine, log, XML, Base64, FBX loading, vector fields
 engine/third_party/ufbx    ufbx 0.24.0 (FBX reader), built as a separate C library
 engine/src/simulation      particle data, modules, system instances, the system XML format
-editor/src                 Qt application: particle system panel, parameter table, demo scene, camera, mouse input, image and model loading
-editor/assets              demo resources (textures, models), embedded in the application as Qt resources
+editor/src                 Qt application: particle system panel, parameter table, scene files, demo scene, camera, mouse input, image and model loading, automation for the MCP server
+editor/assets              the startup scene (scene.xml) and the editor's built-in textures and models, embedded in the application as Qt resources
 editor/web/index.html      the web build page
+mcp/                       MCP server for AI models (Node.js), the engine built for Node (engine_tool.cpp), guide, examples
 tools/                     bootstrap, build, local server, GitHub Pages publishing, demo model generation (Blender)
 ```
 
@@ -344,7 +377,7 @@ Everything is installed locally into `.deps/` (not in git, no admin rights neede
 
 In the repository: [ufbx](https://github.com/ufbx/ufbx) 0.24.0 in `engine/third_party/ufbx` (FBX loading; MIT or public domain, see its `LICENSE`). Only to remake the demo models: Blender (made with 5.2).
 
-Required in advance: Windows, Python 3.9+, git. For the future DX12 build: Visual Studio 2022 and the Windows SDK.
+Required in advance: Windows, Python 3.9+, git; for the MCP server Node.js 22.2+. For the future DX12 build: Visual Studio 2022 and the Windows SDK.
 
 ## Build and run (web)
 
@@ -359,6 +392,59 @@ The build output goes to `build/web-release/bin/`. The page shows the Qt UI on t
 IDEs can use `CMakePresets.json` directly: the presets point to the toolchain in `.deps`. To build from your own terminal, load the environment first: `. tools/env.ps1`.
 
 When updating Qt or Emscripten, change the versions in `tools/bootstrap.ps1` and the paths in `CMakePresets.json`.
+
+## Creating effects with an AI model (MCP)
+
+[mcp/server.mjs](mcp/server.mjs) is a [Model Context Protocol](https://modelcontextprotocol.io) server: give a model a task ("a poisonous green cauldron with bubbles and smoke") and it builds the effect with the engine's own modules, sees it in the editor and improves it. It is plain Node.js (22.2 or later) without npm packages and uses the web build, so build first.
+
+```powershell
+node mcp/server.mjs           # MCP over stdio: for clients that start the server themselves
+node mcp/server.mjs --http    # stays running: MCP at http://127.0.0.1:8090/mcp
+```
+
+Either way it also serves the editor at http://127.0.0.1:8090/ (the next free port if that one is taken; the server prints it). Open it to watch, or let the model call `open_editor`: effects appear there as they are made, the camera turns to them, and previews are taken there. Without an open editor everything but previews and SVG textures still works.
+
+A client that starts servers (Claude Desktop, Claude Code, Cursor, VS Code, LM Studio and others) is configured like this:
+
+```json
+{ "mcpServers": { "particles": { "command": "node", "args": ["C:/Repos/Particles/mcp/server.mjs"] } } }
+```
+
+Claude Code: `claude mcp add particles -- node C:/Repos/Particles/mcp/server.mjs`. A client that connects to a URL takes `http://127.0.0.1:8090/mcp` with the server started with `--http`.
+
+What the model can do:
+
+| Tool | |
+|---|---|
+| `get_guide` | how to build an effect: the workflow, the JSON format, units, recipes, common mistakes ([mcp/guide.md](mcp/guide.md)) |
+| `describe_parts` | every emitter setting, renderer and module with its description, parameters, defaults and usual ranges, taken from the engine's reflection |
+| `get_example` | a demo effect as JSON ([mcp/examples](mcp/examples)) |
+| `list_assets`, `add_texture` | textures and models by file name; new textures from PNG/JPEG or from an SVG the model writes (drawn by the editor) |
+| `create_particle_system` | checks the JSON, runs it in the engine, saves it, shows it in the editor; answers with particle counts, extents and advice |
+| `edit_particle_system` | step-by-step changes (set, add or remove a module, the renderer, an emitter; rename), all or nothing |
+| `preview_particle_system` | plays the effect from the start and returns pictures at chosen times with simple measurements |
+| `list_particle_systems`, `get_particle_system`, `delete_particle_system`, `open_editor` | |
+
+An effect is JSON in the engine's terms, only what differs from the defaults:
+
+```json
+{ "name": "Sparks", "emitters": [ { "name": "Sparks", "maxParticles": 500,
+    "renderer": { "type": "Sprite", "blendMode": "Additive", "intensity": 4 },
+    "modules": [ { "type": "SpawnRate", "rate": 100 },
+                 { "type": "ConeShape", "angle": 25, "speed": [2, 4] },
+                 { "type": "InitSize", "size": [0.02, 0.04] },
+                 { "type": "Gravity" },
+                 { "type": "ColorOverLife", "gradient": [[0, "#ffe0a0"], [1, "#ff300000"]] } ] } ] }
+```
+
+How it works:
+
+- **The engine checks the effects.** `particles_tool` ([mcp/engine_tool.cpp](mcp/engine_tool.cpp)) is the engine built for Node (built with the web build). It lists the modules and renderers with their parameters (`Reflect` and the descriptions in the type registries) and loads an effect with the editor's XML loader, then simulates it for a few seconds: peak particle count, when the emitter runs out of room, where the particles go. So a new module or parameter is available to models without changes to the server. The server translates the JSON to the XML format and back ([mcp/lib/effect.mjs](mcp/lib/effect.mjs)) and reports every mistake at once, with suggestions ("did you mean SpawnRate?"), plus what the engine does not mind but the picture shows: no fade at the end of life, a flipbook without its frame size, a full emitter, modules in an order that does not work.
+- **The editor shows them.** The page the server serves gets [mcp/web/bridge.js](mcp/web/bridge.js), which talks to the server (server-sent events one way, POST requests the other) and calls the editor's automation functions ([EditorAutomation](editor/src/EditorAutomation.h): list, load, save, remove, frame, restart, step). New effects stand on a stage of their own, in front of the demo, 9 m apart. A preview restarts the effect and steps it at 1/30 s with `Engine::Step`, without waiting for the browser's frames, so the pictures show the same moments every time, also in a hidden tab. The published page has no bridge and is not affected.
+- **Files.** Effects are saved in `effects/` as XML files that the editor's Import opens (textures embedded), so an effect can be taken to the live demo; textures added over MCP go to `effects/textures/`, deleted effects to `effects/deleted/`. To keep an effect in the startup scene, place it in the editor, copy its textures from `effects/textures/` to `editor/assets/textures/` and save the scene (see [Scene file format](#scene-file-format-xml)). A change the user makes in the editor is kept: the server reads the effect from the editor before editing it.
+- **Security.** The server listens on 127.0.0.1 only and refuses requests with a foreign `Host` or `Origin`, so a web page cannot reach it through the browser.
+
+Tests that need no browser: `node --test mcp/test.mjs`.
 
 ## Publishing to GitHub Pages
 

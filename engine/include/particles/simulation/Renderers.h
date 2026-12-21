@@ -209,6 +209,7 @@ struct RendererType
     std::string_view id;   // GetTypeId() of its descs: stable, used in saved files
     std::string_view name; // GetTypeName() of its descs, shown in the editor
     std::unique_ptr<RendererDesc> (*create)() = nullptr;
+    std::string_view description; // as ModuleType::description
 };
 
 std::span<const RendererType> GetRendererTypes();

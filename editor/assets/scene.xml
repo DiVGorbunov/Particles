@@ -1,0 +1,1596 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scene version="1">
+  <Object name="Sparks" position="-5 0 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Sparks" seed="1">
+      <Emitter name="Sparks" maxParticles="2000" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="3" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="450"/>
+        <Module type="ConeShape" enabled="true" angle="30" radius="0.02" speed="1.3 2"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.6 2.4"/>
+        <Module type="InitSize" enabled="true" size="0.06 0.08"/>
+        <Module type="Gravity" enabled="true" acceleration="0 -1.6 0"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.3"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 0.62 0.22 1"/>
+            <Key time="0.5" color="1 0.4 0.35 0.8"/>
+            <Key time="1" color="0.35 0.3 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="1" radiusScale="18" useParticleColor="true" maxLights="8"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Streaks" position="-2.5 0 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Streaks" seed="2">
+      <Emitter name="Streaks" maxParticles="1000" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="4" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Velocity" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="500"/>
+        <Module type="ConeShape" enabled="true" angle="35" radius="0.02" speed="2.5 4"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.6 1.1"/>
+        <Module type="InitSize" enabled="true" size="0.037 0.04"/>
+        <Module type="Gravity" enabled="true" acceleration="0 -4 0"/>
+        <Module type="Drag" enabled="true" drag="0.8"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.6"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 0.95 0.7 1"/>
+            <Key time="0.6" color="1 0.6 0.2 1"/>
+            <Key time="1" color="1 0.3 0.1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="4" radiusScale="45" useParticleColor="true" maxLights="6"/>
+        <Module type="SizeOverVelocity" enabled="true" lengthPerSpeed="0.076" maxStretch="12"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Burst" position="0 1.25 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Burst" seed="3">
+      <Emitter name="Pop" maxParticles="600" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="1" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="0.5" count="300" interval="1.5"/>
+        <Module type="SphereShape" enabled="true" radius="0.55" surfaceOnly="true" speed="0.4 0.9"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.9 1.3"/>
+        <Module type="InitSize" enabled="true" size="0.14 0.255"/>
+        <Module type="InitColor" enabled="true" colorA="0.55 0.85 1 1" colorB="0.9 0.6 1 1"/>
+        <Module type="Drag" enabled="true" drag="2"/>
+        <Module type="Gravity" enabled="true" acceleration="0 -0.3 0"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.5"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.7" color="1 1 1 0.8"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Flipbook" position="2.5 1 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Flipbook" seed="4">
+      <Emitter name="Teal Bursts" maxParticles="16" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="2" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="128" frameHeight="128" frameCount="0" playback="FramesPerSecond" framesPerSecond="32" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="teal_burst_8x8.jpg" file="1"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="2.5"/>
+        <Module type="SphereShape" enabled="true" radius="0.4" surfaceOnly="false" speed="0.05 0.15"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2 2"/>
+        <Module type="InitSize" enabled="true" size="0.7 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.1" color="1 1 1 1"/>
+            <Key time="0.6" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="0.25 1 0.9 1" intensity="2" radiusScale="3.5" useParticleColor="true" maxLights="5"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Smoke" position="5 0 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Smoke" seed="5">
+      <Emitter name="Smoke" maxParticles="64" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="1.4" lit="true" softFadeDistance="0.4" distortionStrength="0.1" alignment="Camera" frameWidth="256" frameHeight="256" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="smoke_5x5.png" file="2"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="5"/>
+        <Module type="ConeShape" enabled="true" angle="15" radius="0.2" speed="0.6 0.9"/>
+        <Module type="InitLifetime" enabled="true" lifetime="4 5"/>
+        <Module type="InitSize" enabled="true" size="0.7 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="InitColor" enabled="true" colorA="0.72 0.72 0.74 1" colorB="0.9 0.9 0.9 1"/>
+        <Module type="Gravity" enabled="true" acceleration="0 0.2 0"/>
+        <Module type="Drag" enabled="true" drag="0.35"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.5"/>
+            <Key time="0.35" value="1.1"/>
+            <Key time="1" value="2"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.12" color="1 1 1 0.8"/>
+            <Key time="0.7" color="1 1 1 0.55"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="RotationOverLife" enabled="true" speed="15 45" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.25"/>
+          </Curve>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Ribbons" position="5 1.5 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Ribbons" seed="9">
+      <Emitter name="Cyan Trail" maxParticles="256" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Ribbon" blendMode="Additive" intensity="2.5" softFadeDistance="0" textureMode="Stretch" tileLength="1" subdivisions="2"/>
+        <Module type="SpawnRate" enabled="true" rate="60"/>
+        <Module type="OrbitLocation" enabled="true" radius="1" speed="150" waves="3" waveHeight="0.25"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.2 1.2"/>
+        <Module type="InitSize" enabled="true" size="0.14 0.14"/>
+        <Module type="InitColor" enabled="true" colorA="0.35 0.85 1 1" colorB="0.35 0.85 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.15"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Cyan Head" maxParticles="32" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="5" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="60"/>
+        <Module type="OrbitLocation" enabled="true" radius="1" speed="150" waves="3" waveHeight="0.25"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.12 0.12"/>
+        <Module type="InitSize" enabled="true" size="0.35 0.35"/>
+        <Module type="InitColor" enabled="true" colorA="0.67499995 0.925 1 1" colorB="0.67499995 0.925 1 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="0.35 0.85 1 1" intensity="1.8" radiusScale="8" useParticleColor="false" maxLights="2"/>
+      </Emitter>
+      <Emitter name="Orange Trail" maxParticles="256" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="30 0 0">
+        <Renderer type="Ribbon" blendMode="Additive" intensity="2.5" softFadeDistance="0" textureMode="Stretch" tileLength="1" subdivisions="2"/>
+        <Module type="SpawnRate" enabled="true" rate="60"/>
+        <Module type="OrbitLocation" enabled="true" radius="0.65" speed="-220" waves="2" waveHeight="0.3"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.9 0.9"/>
+        <Module type="InitSize" enabled="true" size="0.1 0.1"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.55 0.2 1" colorB="1 0.55 0.2 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.15"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Orange Head" maxParticles="32" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="30 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="5" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="60"/>
+        <Module type="OrbitLocation" enabled="true" radius="0.65" speed="-220" waves="2" waveHeight="0.3"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.12 0.12"/>
+        <Module type="InitSize" enabled="true" size="0.25 0.25"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.775 0.6 1" colorB="1 0.775 0.6 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 0.55 0.2 1" intensity="1.8" radiusScale="8" useParticleColor="false" maxLights="2"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Explosion" position="-1.5 1 4" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Explosion" seed="6">
+      <Emitter name="Core" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="1" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="explosion_8x6.png" file="3"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.3" count="1" interval="2.5"/>
+        <Module type="SphereShape" enabled="true" radius="0.1" surfaceOnly="false" speed="0 0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.8 1.8"/>
+        <Module type="InitSize" enabled="true" size="2.4 2.6"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="Gravity" enabled="true" acceleration="0 0.4 0"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.6"/>
+            <Key time="0.25" value="1"/>
+            <Key time="1" value="1.25"/>
+          </Curve>
+        </Module>
+      </Emitter>
+      <Emitter name="Puffs" maxParticles="16" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="1" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="explosion_8x6.png" file="3"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.35" count="5" interval="2.5"/>
+        <Module type="SphereShape" enabled="true" radius="0.3" surfaceOnly="true" speed="0.8 1.5"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.2 1.6"/>
+        <Module type="InitSize" enabled="true" size="0.9 1.3"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="Drag" enabled="true" drag="2"/>
+        <Module type="Gravity" enabled="true" acceleration="0 0.5 0"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.6"/>
+            <Key time="0.3" value="1"/>
+            <Key time="1" value="1.3"/>
+          </Curve>
+        </Module>
+        <Module type="RotationOverLife" enabled="true" speed="20 60" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+      </Emitter>
+      <Emitter name="Shockwave" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Distortion" intensity="1" lit="false" softFadeDistance="0.3" distortionStrength="0.075" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="0.3" count="1" interval="2.5"/>
+        <Module type="SphereShape" enabled="true" radius="0" surfaceOnly="false" speed="0 0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.7 0.7"/>
+        <Module type="InitSize" enabled="true" size="5 5"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.15"/>
+            <Key time="0.4" value="0.75"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.5" color="1 1 1 0.6"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Flash" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="0.3" count="1" interval="2.5"/>
+        <Module type="SphereShape" enabled="true" radius="0.1" surfaceOnly="false" speed="0 0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.9 0.9"/>
+        <Module type="InitSize" enabled="true" size="1 1"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.6 0.3 1" colorB="1 0.6 0.3 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.25" color="1 0.8 0.6 0.6"/>
+            <Key time="1" color="1 0.5 0.3 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="14" radiusScale="7" useParticleColor="true" maxLights="1"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Fire" position="-1.25 0 -4" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Fire" seed="7">
+      <Emitter name="Flames" maxParticles="64" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.6" lit="false" softFadeDistance="0.25" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="flame_8x8.png" file="4"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="14"/>
+        <Module type="ConeShape" enabled="true" angle="8" radius="0.25" speed="0.3 0.6"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.8 1.2"/>
+        <Module type="InitSize" enabled="true" size="1.6 2.1"/>
+        <Module type="InitRotation" enabled="true" angle="-12 12"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.55 0.25 1" colorB="1 0.75 0.45 1"/>
+        <Module type="Gravity" enabled="true" acceleration="0 0.8 0"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.7"/>
+            <Key time="0.3" value="1"/>
+            <Key time="1" value="0.6"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.15" color="1 1 1 0.75"/>
+            <Key time="0.7" color="1 1 1 0.55"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="4" radiusScale="2.4" useParticleColor="true" maxLights="4"/>
+      </Emitter>
+      <Emitter name="Embers" maxParticles="128" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="8" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="22"/>
+        <Module type="ConeShape" enabled="true" angle="25" radius="0.25" speed="0.8 1.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.2 2.4"/>
+        <Module type="InitSize" enabled="true" size="0.025 0.045"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.55 0.15 1" colorB="1 0.75 0.3 1"/>
+        <Module type="Gravity" enabled="true" acceleration="0 0.4 0"/>
+        <Module type="Drag" enabled="true" drag="0.6"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.1" color="1 1 1 1"/>
+            <Key time="0.6" color="1 0.6 0.4 0.8"/>
+            <Key time="1" color="0.8 0.2 0.1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Heat Haze" maxParticles="32" simulationSpace="World" simulationTarget="CPU" offset="0 0.9 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Distortion" intensity="1" lit="false" softFadeDistance="0.3" distortionStrength="0.03" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="heat_haze.png" file="5"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="7"/>
+        <Module type="ConeShape" enabled="true" angle="10" radius="0.2" speed="0.5 0.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.8 2.4"/>
+        <Module type="InitSize" enabled="true" size="1.2 1.6"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="20 50" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.7"/>
+            <Key time="1" value="1.3"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.25" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+    <Object name="Stone 1" position="0.62 0.08 0" rotation="0 10 0" scale="0.36">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+    <Object name="Stone 2" position="0.38 0.07 0.5" rotation="0 75 5" scale="0.32">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+    <Object name="Stone 3" position="-0.15 0.08 0.62" rotation="0 140 0" scale="0.38">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+    <Object name="Stone 4" position="-0.58 0.07 0.25" rotation="4 -160 0" scale="0.33">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+    <Object name="Stone 5" position="-0.55 0.08 -0.32" rotation="0 -100 0" scale="0.37">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+    <Object name="Stone 6" position="-0.05 0.07 -0.62" rotation="0 -60 -5" scale="0.32">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+    <Object name="Stone 7" position="0.45 0.08 -0.45" rotation="0 -20 0" scale="0.35">
+      <Mesh name="rock.fbx" file="6"/>
+    </Object>
+  </Object>
+  <Object name="Fireball" position="1.5 1 4" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Fireball" seed="8">
+      <Emitter name="Blast" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="0.8" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="fireball_5x4.png" file="7"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="1" count="1" interval="2"/>
+        <Module type="SphereShape" enabled="true" radius="0.1" surfaceOnly="false" speed="0 0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.2 1.2"/>
+        <Module type="InitSize" enabled="true" size="2 2.2"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.7"/>
+            <Key time="0.3" value="1"/>
+            <Key time="1" value="1.15"/>
+          </Curve>
+        </Module>
+      </Emitter>
+      <Emitter name="Fragments" maxParticles="16" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0.8" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="fireball_5x4.png" file="7"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="1.05" count="4" interval="2"/>
+        <Module type="SphereShape" enabled="true" radius="0.2" surfaceOnly="true" speed="1 1.6"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.8 1.1"/>
+        <Module type="InitSize" enabled="true" size="0.7 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="Drag" enabled="true" drag="2.5"/>
+        <Module type="RotationOverLife" enabled="true" speed="30 90" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+      </Emitter>
+      <Emitter name="Shockwave" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Distortion" intensity="1" lit="false" softFadeDistance="0.3" distortionStrength="0.065" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="1" count="1" interval="2"/>
+        <Module type="SphereShape" enabled="true" radius="0" surfaceOnly="false" speed="0 0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.7 0.7"/>
+        <Module type="InitSize" enabled="true" size="4 4"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.15"/>
+            <Key time="0.4" value="0.75"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.5" color="1 1 1 0.6"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Flash" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="1" count="1" interval="2"/>
+        <Module type="SphereShape" enabled="true" radius="0.1" surfaceOnly="false" speed="0 0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.9 0.9"/>
+        <Module type="InitSize" enabled="true" size="1 1"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.55 0.25 1" colorB="1 0.55 0.25 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.25" color="1 0.8 0.6 0.6"/>
+            <Key time="1" color="1 0.5 0.3 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="12" radiusScale="6" useParticleColor="true" maxLights="1"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Crystals" position="0 0 -8" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Crystals" seed="10">
+      <Emitter name="Shards" maxParticles="128" simulationSpace="World" simulationTarget="CPU" offset="0 0.6 0" rotation="0 0 0">
+        <Renderer type="Mesh" blendMode="Opaque" intensity="1" lit="true" alignment="SpaceAxes" spinAxis="Random">
+          <Mesh id="mesh" name="crystal.fbx" file="8"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="14"/>
+        <Module type="ConeShape" enabled="true" angle="22" radius="0.1" speed="3.2 4.4"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.6 2"/>
+        <Module type="InitSize" enabled="true" size="0.18 0.32"/>
+        <Module type="InitColor" enabled="true" colorA="0.8 1 1 1" colorB="1 0.85 1 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="Gravity" enabled="true" acceleration="0 -9.81 0"/>
+        <Module type="RotationOverLife" enabled="true" speed="180 540" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="0.8" value="1"/>
+            <Key time="1" value="0"/>
+          </Curve>
+        </Module>
+      </Emitter>
+      <Emitter name="Glow" maxParticles="32" simulationSpace="World" simulationTarget="CPU" offset="0 0.45 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="2.5" lit="false" softFadeDistance="0.35" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="6"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1 1.4"/>
+        <Module type="InitSize" enabled="true" size="1.3 1.7"/>
+        <Module type="InitColor" enabled="true" colorA="0.3 0.8 1 0.3" colorB="0.6 0.5 1 0.3"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.4" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="3" radiusScale="1.6" useParticleColor="true" maxLights="2"/>
+      </Emitter>
+    </ParticleSystem>
+    <Object name="Crystal 1" position="0 0.45 0" rotation="0 15 0" scale="1">
+      <Mesh name="crystal.fbx" file="8"/>
+    </Object>
+    <Object name="Crystal 2" position="0.22 0.3 0.05" rotation="0 0 -28" scale="0.7">
+      <Mesh name="crystal.fbx" file="8"/>
+    </Object>
+    <Object name="Crystal 3" position="-0.2 0.28 0.12" rotation="20 0 25" scale="0.65">
+      <Mesh name="crystal.fbx" file="8"/>
+    </Object>
+    <Object name="Crystal 4" position="0.05 0.25 -0.22" rotation="-30 40 0" scale="0.6">
+      <Mesh name="crystal.fbx" file="8"/>
+    </Object>
+    <Object name="Crystal 5" position="-0.12 0.2 -0.15" rotation="-20 0 30" scale="0.5">
+      <Mesh name="crystal.fbx" file="8"/>
+    </Object>
+  </Object>
+  <Object name="Curl Noise" position="-4.5 2 -8" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Curl Noise" seed="11">
+      <Emitter name="Motes" maxParticles="65536" simulationSpace="World" simulationTarget="GPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.5" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="50000"/>
+        <Module type="SphereShape" enabled="true" radius="1" surfaceOnly="false" speed="0 0.2"/>
+        <Module type="InitLifetime" enabled="true" lifetime="4 6"/>
+        <Module type="InitSize" enabled="true" size="0.02 0.045"/>
+        <Module type="InitColor" enabled="true" colorA="0.2 0.6 1 0.55" colorB="0.85 0.3 1 0.55"/>
+        <Module type="VectorField" enabled="true" intensity="5.3" tightness="0.78" scale="2" offset="0 0 0" rotation="0 0 0" rotationRate="0 12 0" tileX="true" tileY="true" tileZ="true">
+          <VectorField id="field" name="Curl noise" generator="CurlNoise" resolution="32" frequency="3" seed="7"/>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.15" color="1 1 1 1"/>
+            <Key time="0.7" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Vortex" position="4.5 0 -8" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Vortex" seed="12">
+      <Emitter name="Dust" maxParticles="32768" simulationSpace="World" simulationTarget="GPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="2" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Velocity" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="6000"/>
+        <Module type="ConeShape" enabled="true" angle="10" radius="1.7" speed="0.2 0.6"/>
+        <Module type="InitLifetime" enabled="true" lifetime="3 4.5"/>
+        <Module type="InitSize" enabled="true" size="0.037 0.05"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.5 0.15 0.5" colorB="1 0.85 0.45 0.5"/>
+        <Module type="VectorField" enabled="true" intensity="3.5" tightness="0.5" scale="2" offset="0 2 0" rotation="0 0 0" rotationRate="0 0 0" tileX="false" tileY="false" tileZ="false">
+          <VectorField id="field" name="Vortex" generator="Vortex" resolution="32" frequency="3" seed="1"/>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.1" color="1 1 1 1"/>
+            <Key time="0.75" color="1 0.8 0.7 0.8"/>
+            <Key time="1" color="1 0.6 0.5 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="2" radiusScale="30" useParticleColor="true" maxLights="16"/>
+        <Module type="SizeOverVelocity" enabled="true" lengthPerSpeed="0.075" maxStretch="12"/>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Magic Torch" position="-3.4 0 -3.4" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Magic Torch" seed="100">
+      <Emitter name="Flames" maxParticles="60" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.6" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="FramesPerSecond" framesPerSecond="40" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="flame_8x8.png" file="4"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="22"/>
+        <Module type="ConeShape" enabled="true" angle="6" radius="0.06" speed="0.3 0.6"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.6 1"/>
+        <Module type="InitSize" enabled="true" size="0.35 0.5"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.2" color="1 1 1 1"/>
+            <Key time="1" color="1 0.376 0.125 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 1 1 1" intensity="3" radiusScale="6" useParticleColor="true" maxLights="2"/>
+      </Emitter>
+      <Emitter name="Embers" maxParticles="40" simulationSpace="World" simulationTarget="CPU" offset="0 0 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="5" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="10"/>
+        <Module type="ConeShape" enabled="true" angle="20" radius="0.08" speed="0.6 1.4"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.8 1.6"/>
+        <Module type="InitSize" enabled="true" size="0.012 0.025"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.69 0.314 1" colorB="1 0.376 0.125 1"/>
+        <Module type="VectorField" enabled="true" intensity="2" tightness="0" scale="1.5" offset="0 0 0" rotation="0 0 0" rotationRate="0 0 0" tileX="true" tileY="true" tileZ="true">
+          <VectorField id="field" name="CurlNoise" generator="CurlNoise" resolution="32" frequency="3" seed="1"/>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0"/>
+          </Curve>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Violet Pulsar" position="9 0 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Violet Pulsar" seed="101">
+      <Emitter name="Limb" maxParticles="5" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="2.12" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_limb.png" file="9"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0" count="1" interval="1.2"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2.4 2.4"/>
+        <Module type="InitSize" enabled="true" size="1.79 1.79"/>
+        <Module type="InitColor" enabled="true" colorA="0.54 0 1 1" colorB="0.54 0 1 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="12 36" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.985"/>
+            <Key time="0.45" value="1.012"/>
+            <Key time="1" value="0.98"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0.85"/>
+            <Key time="0.26" color="1 1 1 1"/>
+            <Key time="0.5" color="1 1 1 0.75"/>
+            <Key time="0.69" color="1 1 1 0.13"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Violet air" maxParticles="4" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0.092" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="1" interval="1"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2 2"/>
+        <Module type="InitSize" enabled="true" size="2.17 2.17"/>
+        <Module type="InitColor" enabled="true" colorA="0.23 0 1 1" colorB="0.23 0 1 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.5" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="0.28 0.001 1 1" intensity="2" radiusScale="1.32" useParticleColor="false" maxLights="1"/>
+      </Emitter>
+      <Emitter name="Heart" maxParticles="5" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.19" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="1" interval="0.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.6 1.6"/>
+        <Module type="InitSize" enabled="true" size="1.04 1.04"/>
+        <Module type="InitColor" enabled="true" colorA="0.85 0 1 1" colorB="0.85 0 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.88"/>
+            <Key time="0.46" value="1.09"/>
+            <Key time="1" value="0.93"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.5" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Pulse" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="20" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="1.32" count="1" interval="5"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2.35 2.35"/>
+        <Module type="InitSize" enabled="true" size="0.37 0.37"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.91 1 1" colorB="1 0.91 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.36"/>
+            <Key time="0.35" value="0.57"/>
+            <Key time="0.7" value="1.05"/>
+            <Key time="1" value="0.67"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.15" color="1 1 1 0.025"/>
+            <Key time="0.32" color="1 1 1 0.37"/>
+            <Key time="0.54" color="1 1 1 0.8"/>
+            <Key time="0.74" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="0.35 0 1 1" intensity="6.7" radiusScale="7.8" useParticleColor="false" maxLights="1"/>
+      </Emitter>
+      <Emitter name="Coronal lace" maxParticles="10" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.3" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_corona.png" file="10"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="5"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="3" interval="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.71 1.12"/>
+        <Module type="InitSize" enabled="true" size="0.88 1.49"/>
+        <Module type="SphereShape" enabled="true" radius="0.174" surfaceOnly="false" speed="0.03 0.15"/>
+        <Module type="InitColor" enabled="true" colorA="0.88 0 0.79 1" colorB="0.47 0 1 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="26 76" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.38"/>
+            <Key time="0.55" value="0.88"/>
+            <Key time="1" value="1.2"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0.45"/>
+            <Key time="0.18" color="1 1 1 1"/>
+            <Key time="0.6" color="1 1 1 0.79"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Plasma" maxParticles="50" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.77" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="256" frameHeight="256" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="smoke_5x5.png" file="2"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="30"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="15" interval="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.67 1.28"/>
+        <Module type="InitSize" enabled="true" size="0.31 0.72"/>
+        <Module type="SphereShape" enabled="true" radius="0.15" surfaceOnly="false" speed="0.15 0.42"/>
+        <Module type="InitColor" enabled="true" colorA="0.9 0 0.85 1" colorB="0.56 0 1 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="25 73" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.17" color="1 1 1 1"/>
+            <Key time="0.56" color="1 1 1 0.86"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="VectorField" enabled="true" intensity="0.65" tightness="0" scale="1.75" offset="0 0 0" rotation="0 0 0" rotationRate="12 23 0" tileX="true" tileY="true" tileZ="true">
+          <VectorField id="field" name="CurlNoise" generator="CurlNoise" resolution="32" frequency="3" seed="31"/>
+        </Module>
+      </Emitter>
+      <Emitter name="Shell mist" maxParticles="68" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0.58" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="256" frameHeight="256" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="smoke_5x5.png" file="2"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="32"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="27" interval="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1 1.85"/>
+        <Module type="InitSize" enabled="true" size="0.36 0.79"/>
+        <Module type="SphereShape" enabled="true" radius="0.63" surfaceOnly="true" speed="0.027 0.14"/>
+        <Module type="InitColor" enabled="true" colorA="0.52 0 1 1" colorB="0.25 0.004 0.96 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="14 50" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.58"/>
+            <Key time="0.62" value="1.15"/>
+            <Key time="1" value="1.34"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.17" color="1 1 1 1"/>
+            <Key time="0.56" color="1 1 1 0.86"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Long streamers" maxParticles="42" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.57" lit="false" softFadeDistance="0.39" distortionStrength="0.1" alignment="Camera" frameWidth="320" frameHeight="320" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_whisker_6x6.png" file="11"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="5.5"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="9" interval="5"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2.18 3.21"/>
+        <Module type="InitSize" enabled="true" size="2.87 5"/>
+        <Module type="InitColor" enabled="true" colorA="0.99 0.016 1 1" colorB="0.65 0.006 1 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="3 14" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0.54"/>
+            <Key time="0.15" color="1 1 1 1"/>
+            <Key time="0.36" color="1 1 1 0.98"/>
+            <Key time="0.57" color="1 1 1 0.47"/>
+            <Key time="0.77" color="1 1 1 0.21"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1.57"/>
+            <Key time="0.21" value="1.15"/>
+            <Key time="0.5" value="0.99"/>
+            <Key time="1" value="0.93"/>
+          </Curve>
+        </Module>
+      </Emitter>
+      <Emitter name="Inner arcs" maxParticles="23" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.69" lit="false" softFadeDistance="0.21" distortionStrength="0.1" alignment="Camera" frameWidth="320" frameHeight="320" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_current_6x6.png" file="12"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="10"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="8" interval="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.69 1.46"/>
+        <Module type="InitSize" enabled="true" size="1.37 2.68"/>
+        <Module type="InitColor" enabled="true" colorA="0.96 0 1 1" colorB="0.71 0 0.99 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="SphereShape" enabled="true" radius="0.148" surfaceOnly="false" speed="0.04 0.12"/>
+        <Module type="RotationOverLife" enabled="true" speed="15 45" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0.63"/>
+            <Key time="0.21" color="1 1 1 1"/>
+            <Key time="0.63" color="1 1 1 0.66"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Fireflies" maxParticles="86" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="3.9" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_glint.png" file="13"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="21"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="29" interval="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.55 2.68"/>
+        <Module type="InitSize" enabled="true" size="0.065 0.149"/>
+        <Module type="InitColor" enabled="true" colorA="0.86 0.13 1 1" colorB="0.56 0.017 1 1"/>
+        <Module type="ConeShape" enabled="true" angle="123" radius="0.44" speed="0.82 1.32"/>
+        <Module type="Drag" enabled="true" drag="0.51"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.5"/>
+            <Key time="0.25" value="1"/>
+            <Key time="0.7" value="0.74"/>
+            <Key time="1" value="0.22"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0.5"/>
+            <Key time="0.21" color="1 1 1 1"/>
+            <Key time="0.49" color="1 1 1 0.62"/>
+            <Key time="0.68" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Fine sparks" maxParticles="90" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="3.7" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_glint.png" file="13"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="71"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.38 0.88"/>
+        <Module type="InitSize" enabled="true" size="0.042 0.105"/>
+        <Module type="SphereShape" enabled="true" radius="0.17" surfaceOnly="false" speed="0.45 1.25"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.03 0.95 1" colorB="0.56 0 1 1"/>
+        <Module type="VectorField" enabled="true" intensity="0.65" tightness="0" scale="1.75" offset="0 0 0" rotation="0 0 0" rotationRate="12 23 0" tileX="true" tileY="true" tileZ="true">
+          <VectorField id="field" name="CurlNoise" generator="CurlNoise" resolution="32" frequency="3" seed="31"/>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.17" color="1 1 1 1"/>
+            <Key time="0.56" color="1 1 1 0.86"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Surface eddies" maxParticles="10" simulationSpace="World" simulationTarget="CPU" offset="0 1.1 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0.75" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="violet_eddy.png" file="14"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="2.6"/>
+        <Module type="SpawnBurst" enabled="true" time="0" count="3" interval="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.22 2.1"/>
+        <Module type="InitSize" enabled="true" size="1.61 1.93"/>
+        <Module type="InitColor" enabled="true" colorA="0.78 0 1 1" colorB="0.5 0 1 1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="RotationOverLife" enabled="true" speed="16 53" randomDirection="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.91"/>
+            <Key time="0.57" value="1.02"/>
+            <Key time="1" value="1.15"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.16" color="1 1 1 0.75"/>
+            <Key time="0.45" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Solar Confluence" position="-10 0 0" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Solar Confluence" seed="102">
+      <Emitter name="First glint" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="9" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_bloom.png" file="15"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.466" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.225 0.225"/>
+        <Module type="InitSize" enabled="true" size="3.9 3.9"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.73 0.079 1" colorB="1 0.73 0.079 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.1"/>
+            <Key time="0.22" value="1"/>
+            <Key time="0.57" value="0.96"/>
+            <Key time="1" value="0.3"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.16" color="1 1 1 1"/>
+            <Key time="0.48" color="1 1 1 0.93"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 0.53 0.105 1" intensity="4.7" radiusScale="1.42" useParticleColor="false" maxLights="1"/>
+      </Emitter>
+      <Emitter name="Corona" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="20" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="384" frameHeight="384" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_flare_5x5.png" file="16"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.482" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.665 0.665"/>
+        <Module type="InitSize" enabled="true" size="4.35 4.35"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.671 0.16 1" colorB="1 0.671 0.16 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.076"/>
+            <Key time="0.074" value="0.44"/>
+            <Key time="0.175" value="0.23"/>
+            <Key time="0.28" value="0.815"/>
+            <Key time="0.49" value="0.96"/>
+            <Key time="0.67" value="0.88"/>
+            <Key time="0.81" value="0.68"/>
+            <Key time="0.93" value="0.36"/>
+            <Key time="1" value="0.03"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="0.18" color="1 1 1 0.97"/>
+            <Key time="0.32" color="1 1 1 0.75"/>
+            <Key time="0.53" color="1 1 1 0.81"/>
+            <Key time="0.69" color="1 1 1 1"/>
+            <Key time="0.84" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Solar spray" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="19.8" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="384" frameHeight="384" frameCount="0" playback="FramesPerSecond" framesPerSecond="43" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_comets_5x5.png" file="17"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.506" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.4 1.4"/>
+        <Module type="InitSize" enabled="true" size="5 5"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.654 0.25 1" colorB="1 0.654 0.25 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.11"/>
+            <Key time="0.056" value="0.51"/>
+            <Key time="0.12" value="1.1"/>
+            <Key time="0.2" value="1.28"/>
+            <Key time="0.36" value="1.42"/>
+            <Key time="0.67" value="1.52"/>
+            <Key time="1" value="1.79"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.043" color="1 1 1 1"/>
+            <Key time="0.26" color="1 1 1 1"/>
+            <Key time="0.54" color="1 1 1 0.9"/>
+            <Key time="0.74" color="1 1 1 0.65"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Floor bounce" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.18 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="0.506" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.978 1.978"/>
+        <Module type="InitSize" enabled="true" size="1.22 1.22"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.288 0.022 1" colorB="1 0.288 0.022 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.08" color="1 1 1 0.93"/>
+            <Key time="0.26" color="1 1 1 1"/>
+            <Key time="0.33" color="1 1 1 0.81"/>
+            <Key time="0.43" color="1 1 1 0.33"/>
+            <Key time="0.61" color="1 1 1 0.3"/>
+            <Key time="0.75" color="1 1 1 0.65"/>
+            <Key time="0.84" color="1 1 1 0.85"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 0.49 0.11 1" intensity="7.82" radiusScale="3.7" useParticleColor="false" maxLights="1"/>
+      </Emitter>
+      <Emitter name="Outflow" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0.61" lit="false" softFadeDistance="0.89" distortionStrength="0.1" alignment="Camera" frameWidth="384" frameHeight="384" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_flare_5x5.png" file="16"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="1.038" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.31 0.31"/>
+        <Module type="InitSize" enabled="true" size="4.55 4.55"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.39 0.11 1" colorB="1 0.39 0.11 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.45"/>
+            <Key time="0.36" value="0.88"/>
+            <Key time="0.62" value="1.44"/>
+            <Key time="1" value="2.28"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.33" color="1 1 1 0.4"/>
+            <Key time="0.58" color="1 1 1 0.22"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Radiance" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.06" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="10.8" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_bloom.png" file="15"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.866" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.591 1.591"/>
+        <Module type="InitSize" enabled="true" size="4.24 4.24"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.665 0.079 1" colorB="1 0.665 0.079 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.25"/>
+            <Key time="0.16" value="0.93"/>
+            <Key time="0.31" value="0.41"/>
+            <Key time="0.52" value="0.46"/>
+            <Key time="0.66" value="0.85"/>
+            <Key time="0.8" value="0.97"/>
+            <Key time="0.92" value="0.73"/>
+            <Key time="1" value="0.42"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.15" color="1 1 1 1"/>
+            <Key time="0.29" color="1 1 1 0.35"/>
+            <Key time="0.52" color="1 1 1 0.31"/>
+            <Key time="0.67" color="1 1 1 0.84"/>
+            <Key time="0.8" color="1 1 1 1"/>
+            <Key time="0.91" color="1 1 1 0.73"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Ignition" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.04" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="19.8" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_sun.png" file="18"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="1.058" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.399 1.399"/>
+        <Module type="InitSize" enabled="true" size="0.63 0.63"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.9 0.51 1" colorB="1 0.9 0.51 1"/>
+        <Module type="RotationOverLife" enabled="true" speed="-166 -166" randomDirection="false">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="1"/>
+          </Curve>
+        </Module>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.28"/>
+            <Key time="0.17" value="0.57"/>
+            <Key time="0.52" value="0.81"/>
+            <Key time="0.8" value="1.02"/>
+            <Key time="0.95" value="0.96"/>
+            <Key time="1" value="0.38"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.083" color="1 1 1 1"/>
+            <Key time="0.83" color="1 1 1 1"/>
+            <Key time="0.94" color="1 1 1 0.83"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Accretion" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="0.88" lit="false" softFadeDistance="0.79" distortionStrength="0.1" alignment="Camera" frameWidth="336" frameHeight="336" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_disk_6x6.png" file="19"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="1.063" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.344 1.344"/>
+        <Module type="InitSize" enabled="true" size="5 5"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.26"/>
+            <Key time="0.074" value="0.44"/>
+            <Key time="0.175" value="0.77"/>
+            <Key time="0.36" value="1.04"/>
+            <Key time="0.53" value="1.35"/>
+            <Key time="0.67" value="1.95"/>
+            <Key time="0.79" value="2.38"/>
+            <Key time="0.87" value="2.25"/>
+            <Key time="0.936" value="0.96"/>
+            <Key time="1" value="0.12"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.083" color="1 1 1 0.54"/>
+            <Key time="0.18" color="1 1 1 0.93"/>
+            <Key time="0.44" color="1 1 1 0.95"/>
+            <Key time="0.71" color="1 1 1 0.85"/>
+            <Key time="0.82" color="1 1 1 0.64"/>
+            <Key time="0.9" color="1 1 1 0.36"/>
+            <Key time="0.961" color="1 1 1 0.21"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Infall" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="14" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="384" frameHeight="384" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="false" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_comets_5x5.png" file="17"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.129" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.301 0.301"/>
+        <Module type="InitSize" enabled="true" size="5 5"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.79 0.32 1" colorB="1 0.79 0.32 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="2.1"/>
+            <Key time="0.31" value="1.31"/>
+            <Key time="0.6" value="0.68"/>
+            <Key time="0.79" value="0.36"/>
+            <Key time="1" value="0.08"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.18" color="1 1 1 0.28"/>
+            <Key time="0.48" color="1 1 1 0.88"/>
+            <Key time="0.73" color="1 1 1 1"/>
+            <Key time="0.9" color="1 1 1 0.61"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Gravity lens" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Distortion" intensity="1" lit="false" softFadeDistance="0.37" distortionStrength="0.041" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnBurst" enabled="true" time="2.096" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.48 0.48"/>
+        <Module type="InitSize" enabled="true" size="4.56 4.56"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="0.59" value="0.48"/>
+            <Key time="1" value="0.1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.16" color="1 1 1 1"/>
+            <Key time="0.48" color="1 1 1 0.93"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Planet" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.033" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="1.25" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="192" frameHeight="192" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1.5" blendFrames="true">
+          <Texture id="texture" name="solstice_world_6x6.png" file="20"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.252" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2.025 2.025"/>
+        <Module type="InitSize" enabled="true" size="0.828 0.828"/>
+        <Module type="InitColor" enabled="true" colorA="0.87 0.6 1 1" colorB="0.87 0.6 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.54"/>
+            <Key time="0.125" value="1.04"/>
+            <Key time="0.3" value="0.99"/>
+            <Key time="0.83" value="1"/>
+            <Key time="1" value="0.08"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.12" color="1 1 1 0.74"/>
+            <Key time="0.82" color="1 1 1 0.79"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Belt" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.065" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="0.98" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="256" frameHeight="256" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1.67" blendFrames="true">
+          <Texture id="texture" name="solstice_belts_6x6.png" file="21"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.278" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.99 1.99"/>
+        <Module type="InitSize" enabled="true" size="2.45 2.45"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.74 0.85 1" colorB="1 0.74 0.85 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.36"/>
+            <Key time="0.12" value="0.47"/>
+            <Key time="0.17" value="0.54"/>
+            <Key time="0.35" value="0.86"/>
+            <Key time="0.55" value="1.04"/>
+            <Key time="0.73" value="1.09"/>
+            <Key time="1" value="0.22"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.12" color="1 1 1 1"/>
+            <Key time="0.82" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Planet glow" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.11" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="5.5" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_bloom.png" file="15"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.261" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2 2"/>
+        <Module type="InitSize" enabled="true" size="1.35 1.35"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.59 0.22 1" colorB="1 0.59 0.22 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.7"/>
+            <Key time="0.09" value="1"/>
+            <Key time="0.43" value="0.9"/>
+            <Key time="0.73" value="0.99"/>
+            <Key time="1" value="0.23"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.12" color="1 1 1 1"/>
+            <Key time="0.82" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="1 0.48 0.21 1" intensity="3.26" radiusScale="2.55" useParticleColor="false" maxLights="1"/>
+      </Emitter>
+      <Emitter name="Lower helix" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.695 0.006" rotation="180 0 0">
+        <Renderer type="Sprite" blendMode="AlphaBlend" intensity="0.88" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="256" frameHeight="256" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1.75" blendFrames="true">
+          <Texture id="texture" name="solstice_belts_6x6.png" file="21"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.49" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.68 1.68"/>
+        <Module type="InitSize" enabled="true" size="2.02 2.02"/>
+        <Module type="ConeShape" enabled="true" angle="0" radius="0" speed="0.619 0.619"/>
+        <Module type="InitColor" enabled="true" colorA="0.68 0.37 1 1" colorB="0.68 0.37 1 1"/>
+        <Module type="Drag" enabled="true" drag="0.77"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.4"/>
+            <Key time="0.22" value="0.71"/>
+            <Key time="0.51" value="0.91"/>
+            <Key time="0.66" value="0.97"/>
+            <Key time="0.8" value="0.85"/>
+            <Key time="1" value="0.16"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.18" color="1 1 1 0.74"/>
+            <Key time="0.37" color="1 1 1 0.96"/>
+            <Key time="0.58" color="1 1 1 0.95"/>
+            <Key time="0.76" color="1 1 1 0.56"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Ripple" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 0.78 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="0.125" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_ripple.png" file="22"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.132" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.5 1.5"/>
+        <Module type="InitSize" enabled="true" size="3.3 3.3"/>
+        <Module type="InitColor" enabled="true" colorA="0.48 0.22 1 1" colorB="0.48 0.22 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.25"/>
+            <Key time="0.26" value="0.91"/>
+            <Key time="1" value="1.34"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.18" color="1 1 1 0.61"/>
+            <Key time="0.51" color="1 1 1 0.37"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Drifters" maxParticles="31" simulationSpace="World" simulationTarget="CPU" offset="0 1.73 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="9" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_sun.png" file="18"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.586" count="15" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.74 1.22"/>
+        <Module type="InitSize" enabled="true" size="0.018 0.052"/>
+        <Module type="SphereShape" enabled="true" radius="0.34" surfaceOnly="true" speed="3.5 5.6"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.72 0.28 1" colorB="1 0.52 0.085 1"/>
+        <Module type="Drag" enabled="true" drag="3.37"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="0.37" value="0.94"/>
+            <Key time="1" value="0.56"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.13" color="1 1 1 1"/>
+            <Key time="0.55" color="1 1 1 0.87"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Molten seams" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.05" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="20" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="160" frameHeight="160" frameCount="0" playback="OverLifetime" framesPerSecond="30" loop="true" cycles="1.5" blendFrames="true">
+          <Texture id="texture" name="solstice_glints_6x6.png" file="23"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="2.252" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2.025 2.025"/>
+        <Module type="InitSize" enabled="true" size="0.828 0.828"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.54"/>
+            <Key time="0.125" value="1.04"/>
+            <Key time="0.3" value="0.99"/>
+            <Key time="0.83" value="1"/>
+            <Key time="1" value="0.08"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.108" color="1 1 1 1"/>
+            <Key time="0.769" color="1 1 1 1"/>
+            <Key time="0.877" color="1 1 1 0.6"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Spark bloom" maxParticles="3" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.012" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="16.6" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_bloom.png" file="15"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="0.479" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="0.247 0.247"/>
+        <Module type="InitSize" enabled="true" size="1.75 1.75"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.87 0.308 1" colorB="1 0.87 0.308 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.32"/>
+            <Key time="0.36" value="0.98"/>
+            <Key time="1" value="0.68"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.32" color="1 1 1 1"/>
+            <Key time="0.54" color="1 1 1 0.75"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Nuclear glow" maxParticles="2" simulationSpace="World" simulationTarget="CPU" offset="0 1.76 0.153" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="10" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="solstice_aureole.png" file="24"/>
+        </Renderer>
+        <Module type="SpawnBurst" enabled="true" time="1.04" count="1" interval="4.8"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.43 1.43"/>
+        <Module type="InitSize" enabled="true" size="2.05 2.05"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.64 0.035 1" colorB="1 0.64 0.035 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="0.32"/>
+            <Key time="0.07" value="0.75"/>
+            <Key time="0.22" value="0.47"/>
+            <Key time="0.48" value="0.63"/>
+            <Key time="0.66" value="0.86"/>
+            <Key time="0.83" value="0.94"/>
+            <Key time="1" value="0.64"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.12" color="1 1 1 0.71"/>
+            <Key time="0.28" color="1 1 1 0.44"/>
+            <Key time="0.6" color="1 1 1 0.67"/>
+            <Key time="0.8" color="1 1 1 1"/>
+            <Key time="0.92" color="1 1 1 0.85"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <Object name="Arcane Portal" position="5.2 0 4.4" rotation="0 0 0" scale="1">
+    <ParticleSystem version="1" name="Arcane Portal" seed="103">
+      <Emitter name="Ring" maxParticles="400" simulationSpace="World" simulationTarget="CPU" offset="0 1.4 0" rotation="90 0 0">
+        <Renderer type="Ribbon" blendMode="Additive" intensity="4" softFadeDistance="0" textureMode="Stretch" tileLength="1" subdivisions="2"/>
+        <Module type="SpawnRate" enabled="true" rate="60"/>
+        <Module type="OrbitLocation" enabled="true" radius="1.1" speed="120" waves="4" waveHeight="0.08"/>
+        <Module type="InitLifetime" enabled="true" lifetime="2.6 2.9"/>
+        <Module type="InitSize" enabled="true" size="0.08 0.08"/>
+        <Module type="InitColor" enabled="true" colorA="0.478 0.302 1 1" colorB="0.247 0.816 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Stars" maxParticles="300" simulationSpace="World" simulationTarget="CPU" offset="0 1.4 0" rotation="90 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="3" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true">
+          <Texture id="texture" name="star_glint.png" file="25"/>
+        </Renderer>
+        <Module type="SpawnRate" enabled="true" rate="70"/>
+        <Module type="SphereShape" enabled="true" radius="0.9" surfaceOnly="false" speed="0.02 0.08"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1 2"/>
+        <Module type="InitSize" enabled="true" size="0.04 0.1"/>
+        <Module type="InitRotation" enabled="true" angle="0 360"/>
+        <Module type="InitColor" enabled="true" colorA="0.69 0.565 1 1" colorB="0.502 0.91 1 1"/>
+        <Module type="VectorField" enabled="true" intensity="2.5" tightness="0.6" scale="2.5" offset="0 0 0" rotation="90 0 0" rotationRate="0 0 0" tileX="false" tileY="false" tileZ="false">
+          <VectorField id="field" name="Vortex" generator="Vortex" resolution="32" frequency="3" seed="1"/>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.2" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+      <Emitter name="Core" maxParticles="20" simulationSpace="World" simulationTarget="CPU" offset="0 1.4 0" rotation="0 0 0">
+        <Renderer type="Sprite" blendMode="Additive" intensity="1.5" lit="false" softFadeDistance="0" distortionStrength="0.1" alignment="Camera" frameWidth="0" frameHeight="0" frameCount="0" playback="FramesPerSecond" framesPerSecond="30" loop="true" cycles="1" blendFrames="true"/>
+        <Module type="SpawnRate" enabled="true" rate="6"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.5 2"/>
+        <Module type="InitSize" enabled="true" size="1.5 1.8"/>
+        <Module type="InitColor" enabled="true" colorA="0.251 0.125 0.627 1" colorB="0.125 0.314 0.627 1"/>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 0"/>
+            <Key time="0.5" color="1 1 1 0.6"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+        <Module type="Light" enabled="true" color="0.502 0.376 1 1" intensity="4" radiusScale="2" useParticleColor="true" maxLights="2"/>
+      </Emitter>
+      <Emitter name="Counter Ring" maxParticles="400" simulationSpace="World" simulationTarget="CPU" offset="0 1.4 0" rotation="90 0 0">
+        <Renderer type="Ribbon" blendMode="Additive" intensity="3" softFadeDistance="0" textureMode="Stretch" tileLength="1" subdivisions="2"/>
+        <Module type="SpawnRate" enabled="true" rate="60"/>
+        <Module type="OrbitLocation" enabled="true" radius="0.85" speed="-150" waves="0" waveHeight="0"/>
+        <Module type="InitLifetime" enabled="true" lifetime="1.8 2"/>
+        <Module type="InitSize" enabled="true" size="0.05 0.05"/>
+        <Module type="InitColor" enabled="true" colorA="1 0.376 0.878 1" colorB="0.627 0.251 1 1"/>
+        <Module type="SizeOverLife" enabled="true">
+          <Curve id="curve">
+            <Key time="0" value="1"/>
+            <Key time="1" value="0.1"/>
+          </Curve>
+        </Module>
+        <Module type="ColorOverLife" enabled="true">
+          <Gradient id="gradient">
+            <Key time="0" color="1 1 1 1"/>
+            <Key time="1" color="1 1 1 0"/>
+          </Gradient>
+        </Module>
+      </Emitter>
+    </ParticleSystem>
+  </Object>
+  <File id="1" name="teal_burst_8x8.jpg" library="textures/teal_burst_8x8.jpg"/>
+  <File id="2" name="smoke_5x5.png" library="textures/smoke_5x5.png"/>
+  <File id="3" name="explosion_8x6.png" library="textures/explosion_8x6.png"/>
+  <File id="4" name="flame_8x8.png" library="textures/flame_8x8.png"/>
+  <File id="5" name="heat_haze.png" library="textures/heat_haze.png"/>
+  <File id="6" name="rock.fbx" library="models/rock.fbx"/>
+  <File id="7" name="fireball_5x4.png" library="textures/fireball_5x4.png"/>
+  <File id="8" name="crystal.fbx" library="models/crystal.fbx"/>
+  <File id="9" name="violet_limb.png" library="textures/violet_limb.png"/>
+  <File id="10" name="violet_corona.png" library="textures/violet_corona.png"/>
+  <File id="11" name="violet_whisker_6x6.png" library="textures/violet_whisker_6x6.png"/>
+  <File id="12" name="violet_current_6x6.png" library="textures/violet_current_6x6.png"/>
+  <File id="13" name="violet_glint.png" library="textures/violet_glint.png"/>
+  <File id="14" name="violet_eddy.png" library="textures/violet_eddy.png"/>
+  <File id="15" name="solstice_bloom.png" library="textures/solstice_bloom.png"/>
+  <File id="16" name="solstice_flare_5x5.png" library="textures/solstice_flare_5x5.png"/>
+  <File id="17" name="solstice_comets_5x5.png" library="textures/solstice_comets_5x5.png"/>
+  <File id="18" name="solstice_sun.png" library="textures/solstice_sun.png"/>
+  <File id="19" name="solstice_disk_6x6.png" library="textures/solstice_disk_6x6.png"/>
+  <File id="20" name="solstice_world_6x6.png" library="textures/solstice_world_6x6.png"/>
+  <File id="21" name="solstice_belts_6x6.png" library="textures/solstice_belts_6x6.png"/>
+  <File id="22" name="solstice_ripple.png" library="textures/solstice_ripple.png"/>
+  <File id="23" name="solstice_glints_6x6.png" library="textures/solstice_glints_6x6.png"/>
+  <File id="24" name="solstice_aureole.png" library="textures/solstice_aureole.png"/>
+  <File id="25" name="star_glint.png" library="textures/star_glint.png"/>
+</Scene>

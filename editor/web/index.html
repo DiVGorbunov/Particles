@@ -137,7 +137,8 @@
       };
 
       try {
-        await qtLoad({
+        // For scripts that drive the editor (EditorAutomation), such as the MCP server's bridge.
+        window.particlesEditor = await qtLoad({
           qt: {
             entryFunction: window.@PARTICLES_EDITOR_EXPORT_NAME@,
             containerElements: [document.getElementById('qt-ui')],

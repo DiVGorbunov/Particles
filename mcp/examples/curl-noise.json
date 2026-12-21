@@ -1,0 +1,14 @@
+{ "name": "Curl Noise",
+  "emitters": [
+    { "name":"Motes","maxParticles":65536,"simulationTarget":"GPU",
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":1.5},
+      "modules": [
+        {"type":"SpawnRate","rate":50000},
+        {"type":"SphereShape","radius":1,"speed":[0,0.2]},
+        {"type":"InitLifetime","lifetime":[4,6]},
+        {"type":"InitSize","size":[0.02,0.045]},
+        {"type":"InitColor","colorA":[0.2,0.6,1,0.55],"colorB":[0.85,0.3,1,0.55]},
+        {"type":"VectorField","field":{"generator":"CurlNoise","resolution":32,"frequency":3,"seed":7},"intensity":5.3,"tightness":0.78,"scale":2,"rotationRate":[0,12,0],"tileX":true,"tileY":true,"tileZ":true},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,0]],[0.15,[1,1,1,1]],[0.7,[1,1,1,1]],[1,[1,1,1,0]]]}
+      ] }
+  ] }

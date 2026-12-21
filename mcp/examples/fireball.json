@@ -1,0 +1,45 @@
+{ "name": "Fireball",
+  "emitters": [
+    { "name":"Blast","maxParticles":4,
+      "renderer": {"type":"Sprite","blendMode":"AlphaBlend","intensity":0.8,"texture":"fireball_5x4.png","frameWidth":192,"frameHeight":192,"playback":"OverLifetime"},
+      "modules": [
+        {"type":"SpawnBurst","time":1,"count":1,"interval":2},
+        {"type":"SphereShape","speed":[0,0]},
+        {"type":"InitLifetime","lifetime":[1.2,1.2]},
+        {"type":"InitSize","size":[2,2.2]},
+        {"type":"InitRotation","angle":[0,360]},
+        {"type":"SizeOverLife","curve":[[0,0.7],[0.3,1],[1,1.15]]}
+      ] },
+    { "name":"Fragments","maxParticles":16,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":0.8,"texture":"fireball_5x4.png","frameWidth":192,"frameHeight":192,"playback":"OverLifetime"},
+      "modules": [
+        {"type":"SpawnBurst","time":1.05,"count":4,"interval":2},
+        {"type":"SphereShape","radius":0.2,"surfaceOnly":true,"speed":[1,1.6]},
+        {"type":"InitLifetime","lifetime":[0.8,1.1]},
+        {"type":"InitSize","size":[0.7,1]},
+        {"type":"InitRotation","angle":[0,360]},
+        {"type":"Drag","drag":2.5},
+        {"type":"RotationOverLife","speed":[30,90],"randomDirection":true}
+      ] },
+    { "name":"Shockwave","maxParticles":4,
+      "renderer": {"type":"Sprite","blendMode":"Distortion","softFadeDistance":0.3,"distortionStrength":0.065},
+      "modules": [
+        {"type":"SpawnBurst","time":1,"count":1,"interval":2},
+        {"type":"SphereShape","radius":0,"speed":[0,0]},
+        {"type":"InitLifetime","lifetime":[0.7,0.7]},
+        {"type":"InitSize","size":[4,4]},
+        {"type":"SizeOverLife","curve":[[0,0.15],[0.4,0.75],[1,1]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[0.5,[1,1,1,0.6]],[1,[1,1,1,0]]]}
+      ] },
+    { "name":"Flash","maxParticles":4,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":0},
+      "modules": [
+        {"type":"SpawnBurst","time":1,"count":1,"interval":2},
+        {"type":"SphereShape","speed":[0,0]},
+        {"type":"InitLifetime","lifetime":[0.9,0.9]},
+        {"type":"InitSize","size":[1,1]},
+        {"type":"InitColor","colorA":[1,0.55,0.25,1],"colorB":[1,0.55,0.25,1]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[0.25,[1,0.8,0.6,0.6]],[1,[1,0.5,0.3,0]]]},
+        {"type":"Light","intensity":12,"radiusScale":6,"maxLights":1}
+      ] }
+  ] }

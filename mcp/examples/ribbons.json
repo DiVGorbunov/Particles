@@ -1,0 +1,47 @@
+{ "name": "Ribbons",
+  "emitters": [
+    { "name":"Cyan Trail","maxParticles":256,
+      "renderer": {"type":"Ribbon","blendMode":"Additive","intensity":2.5},
+      "modules": [
+        {"type":"SpawnRate","rate":60},
+        {"type":"OrbitLocation","speed":150,"waves":3,"waveHeight":0.25},
+        {"type":"InitLifetime","lifetime":[1.2,1.2]},
+        {"type":"InitSize","size":[0.14,0.14]},
+        {"type":"InitColor","colorA":[0.35,0.85,1,1],"colorB":[0.35,0.85,1,1]},
+        {"type":"SizeOverLife","curve":[[0,1],[1,0.15]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[1,[1,1,1,0]]]}
+      ] },
+    { "name":"Cyan Head","maxParticles":32,
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":5},
+      "modules": [
+        {"type":"SpawnRate","rate":60},
+        {"type":"OrbitLocation","speed":150,"waves":3,"waveHeight":0.25},
+        {"type":"InitLifetime","lifetime":[0.12,0.12]},
+        {"type":"InitSize","size":[0.35,0.35]},
+        {"type":"InitColor","colorA":[0.675,0.925,1,1],"colorB":[0.675,0.925,1,1]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[1,[1,1,1,0]]]},
+        {"type":"Light","color":[0.35,0.85,1,1],"intensity":1.8,"radiusScale":8,"useParticleColor":false,"maxLights":2}
+      ] },
+    { "name":"Orange Trail","maxParticles":256,"rotation":[30,0,0],
+      "renderer": {"type":"Ribbon","blendMode":"Additive","intensity":2.5},
+      "modules": [
+        {"type":"SpawnRate","rate":60},
+        {"type":"OrbitLocation","radius":0.65,"speed":-220,"waves":2,"waveHeight":0.3},
+        {"type":"InitLifetime","lifetime":[0.9,0.9]},
+        {"type":"InitSize","size":[0.1,0.1]},
+        {"type":"InitColor","colorA":[1,0.55,0.2,1],"colorB":[1,0.55,0.2,1]},
+        {"type":"SizeOverLife","curve":[[0,1],[1,0.15]]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[1,[1,1,1,0]]]}
+      ] },
+    { "name":"Orange Head","maxParticles":32,"rotation":[30,0,0],
+      "renderer": {"type":"Sprite","blendMode":"Additive","intensity":5},
+      "modules": [
+        {"type":"SpawnRate","rate":60},
+        {"type":"OrbitLocation","radius":0.65,"speed":-220,"waves":2,"waveHeight":0.3},
+        {"type":"InitLifetime","lifetime":[0.12,0.12]},
+        {"type":"InitSize","size":[0.25,0.25]},
+        {"type":"InitColor","colorA":[1,0.775,0.6,1],"colorB":[1,0.775,0.6,1]},
+        {"type":"ColorOverLife","gradient":[[0,[1,1,1,1]],[1,[1,1,1,0]]]},
+        {"type":"Light","color":[1,0.55,0.2,1],"intensity":1.8,"radiusScale":8,"useParticleColor":false,"maxLights":2}
+      ] }
+  ] }

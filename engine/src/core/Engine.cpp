@@ -93,17 +93,29 @@ void Engine::Tick()
 
     const Clock::time_point now = Clock::now();
     const float elapsed = std::chrono::duration<float>(now - m_lastTickTime).count();
-    m_lastTickTime = now;
 
-    m_scene.Update(std::clamp(elapsed, 0.0f, kMaxDeltaSeconds));
+    Step(std::clamp(elapsed, 0.0f, kMaxDeltaSeconds));
+
+    const float frameTimeMs = elapsed * 1000.0f;
+    m_stats.frameTimeMs =
+        m_stats.frameIndex == 1 ? frameTimeMs : Lerp(m_stats.frameTimeMs, frameTimeMs, 0.05f);
+}
+
+void Engine::Step(float deltaTime)
+{
+    if (!m_initialized)
+    {
+        return;
+    }
+    // Time spent stepping is not made up for by the next Tick.
+    m_lastTickTime = Clock::now();
+
+    m_scene.Update(deltaTime);
     const RenderStats renderStats = m_renderer->RenderFrame(m_scene, m_clearColor);
 
     ++m_stats.frameIndex;
     m_stats.particleCount = renderStats.particleCount;
     m_stats.drawCalls = renderStats.drawCalls;
-    const float frameTimeMs = elapsed * 1000.0f;
-    m_stats.frameTimeMs =
-        m_stats.frameIndex == 1 ? frameTimeMs : Lerp(m_stats.frameTimeMs, frameTimeMs, 0.05f);
 }
 
 } // namespace particles

@@ -89,8 +89,10 @@ std::string Quote(std::string_view text)
 class XmlParameterWriter final : public ParameterVisitor
 {
 public:
-    explicit XmlParameterWriter(XmlElement& element)
+    // With `files` the files of textures, meshes and fields go to the table.
+    XmlParameterWriter(XmlElement& element, XmlFileTable* files)
         : m_element(element)
+        , m_files(files)
     {
     }
 
@@ -158,8 +160,7 @@ public:
         texture.SetAttribute("name", value->name);
         if (!value->sourceFile.empty())
         {
-            texture.SetAttribute("encoding", "file");
-            texture.text = EncodeBase64(value->sourceFile, kBase64LineLength);
+            WriteFile(texture, value->name, value->sourceFile);
         }
         else
         {
@@ -179,8 +180,7 @@ public:
         }
         XmlElement& mesh = AddChild("Mesh", name);
         mesh.SetAttribute("name", value->name);
-        mesh.SetAttribute("encoding", "file");
-        mesh.text = EncodeBase64(value->sourceFile, kBase64LineLength);
+        WriteFile(mesh, value->name, value->sourceFile);
     }
 
     void VectorFieldValue(const ParameterName& name, std::shared_ptr<const VectorField>& value) override
@@ -207,8 +207,7 @@ public:
         }
         XmlElement& field = AddChild("VectorField", name);
         field.SetAttribute("name", value->name);
-        field.SetAttribute("encoding", "file");
-        field.text = EncodeBase64(value->sourceFile, kBase64LineLength);
+        WriteFile(field, value->name, value->sourceFile);
     }
 
     void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()> get,
@@ -229,7 +228,20 @@ private:
         return child;
     }
 
+    // The file an asset was loaded from: into the table, or embedded in the element.
+    void WriteFile(XmlElement& element, std::string_view name, std::span<const uint8_t> bytes)
+    {
+        if (m_files)
+        {
+            element.SetAttribute("file", m_files->Add(name, bytes));
+            return;
+        }
+        element.SetAttribute("encoding", "file");
+        element.text = EncodeBase64(bytes, kBase64LineLength);
+    }
+
     XmlElement& m_element;
+    XmlFileTable* m_files;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -241,10 +253,11 @@ class XmlParameterReader final : public ParameterVisitor
 {
 public:
     XmlParameterReader(const XmlElement& element, std::string context, const ImageDecoder& decodeImage,
-                       std::vector<std::string>& warnings)
+                       XmlFileTable* files, std::vector<std::string>& warnings)
         : m_element(element)
         , m_context(std::move(context))
         , m_decodeImage(decodeImage)
+        , m_files(files)
         , m_warnings(warnings)
     {
     }
@@ -340,6 +353,25 @@ public:
         const std::string* imageName = texture->FindAttribute("name");
         const std::string label = imageName ? Quote(*imageName) : std::string("texture");
 
+        if (const std::string* fileId = texture->FindAttribute("file"))
+        {
+            std::shared_ptr<const Image> image =
+                FromFile(*texture, label, *fileId, &XmlFileTable::images, [&](const XmlFileTable::File& file) {
+                    std::shared_ptr<const Image> decoded =
+                        m_decodeImage ? m_decodeImage(imageName ? *imageName : file.name, file.bytes) : nullptr;
+                    if (!decoded)
+                    {
+                        Warn(texture->line, label + ": cannot decode the image file, no texture");
+                    }
+                    return decoded;
+                });
+            if (image)
+            {
+                value = std::move(image);
+            }
+            return;
+        }
+
         std::vector<uint8_t> bytes;
         if (!DecodeBase64(texture->text, bytes))
         {
@@ -389,6 +421,19 @@ public:
         const std::string* meshName = mesh->FindAttribute("name");
         const std::string label = meshName ? Quote(*meshName) : std::string("mesh");
 
+        if (const std::string* fileId = mesh->FindAttribute("file"))
+        {
+            std::shared_ptr<const Mesh> shared =
+                FromFile(*mesh, label, *fileId, &XmlFileTable::meshes, [&](const XmlFileTable::File& file) {
+                    return LoadMesh(*mesh, label, file.bytes, meshName ? *meshName : file.name);
+                });
+            if (shared)
+            {
+                value = std::move(shared);
+            }
+            return;
+        }
+
         const std::string* encoding = mesh->FindAttribute("encoding");
         if (encoding && *encoding != "file")
         {
@@ -402,17 +447,10 @@ public:
             return;
         }
 
-        MeshLoadResult loaded = LoadFbxMesh(bytes, meshName ? *meshName : "", m_decodeImage);
-        if (!loaded.mesh)
+        if (std::shared_ptr<const Mesh> loaded = LoadMesh(*mesh, label, bytes, meshName ? *meshName : ""))
         {
-            Warn(mesh->line, label + ": cannot read the embedded model (" + loaded.error + "), no mesh");
-            return;
+            value = std::move(loaded);
         }
-        for (const std::string& warning : loaded.warnings)
-        {
-            Warn(mesh->line, label + ": " + warning);
-        }
-        value = std::move(loaded.mesh);
     }
 
     void VectorFieldValue(const ParameterName& name, std::shared_ptr<const VectorField>& value) override
@@ -455,6 +493,19 @@ public:
             return;
         }
 
+        if (const std::string* fileId = element->FindAttribute("file"))
+        {
+            std::shared_ptr<const VectorField> shared =
+                FromFile(*element, label, *fileId, &XmlFileTable::fields, [&](const XmlFileTable::File& file) {
+                    return LoadField(*element, label, file.bytes, fieldName ? *fieldName : file.name);
+                });
+            if (shared)
+            {
+                value = std::move(shared);
+            }
+            return;
+        }
+
         const std::string* encoding = element->FindAttribute("encoding");
         if (encoding && *encoding != "file")
         {
@@ -467,13 +518,10 @@ public:
             Warn(element->line, label + ": the embedded data is not valid Base64, no field");
             return;
         }
-        VectorFieldLoadResult loaded = LoadFga(bytes, fieldName ? *fieldName : "");
-        if (!loaded.field)
+        if (std::shared_ptr<const VectorField> loaded = LoadField(*element, label, bytes, fieldName ? *fieldName : ""))
         {
-            Warn(element->line, label + ": cannot read the embedded FGA file (" + loaded.error + "), no field");
-            return;
+            value = std::move(loaded);
         }
-        value = std::move(loaded.field);
     }
 
     void Choice(const ParameterName& name, std::span<const ChoiceOption> options, std::function<int()>,
@@ -587,6 +635,57 @@ private:
         curve.SetKeys(std::move(keys));
     }
 
+    // What was decoded from the table's file `id`: decoded once per table, then shared.
+    template <typename T, typename Decode>
+    std::shared_ptr<const T> FromFile(const XmlElement& element, const std::string& label, const std::string& id,
+                                      std::unordered_map<std::string, std::shared_ptr<const T>> XmlFileTable::*decoded,
+                                      Decode decode)
+    {
+        const XmlFileTable::File* file = m_files ? m_files->Find(id) : nullptr;
+        if (!file)
+        {
+            Warn(element.line, label + ": its file " + Quote(id) + " is missing");
+            return nullptr;
+        }
+        auto& cache = m_files->*decoded;
+        if (const auto it = cache.find(id); it != cache.end())
+        {
+            return it->second;
+        }
+        // A file that cannot be decoded is remembered too, so it is reported once.
+        std::shared_ptr<const T> asset = decode(*file);
+        cache.emplace(id, asset);
+        return asset;
+    }
+
+    std::shared_ptr<const Mesh> LoadMesh(const XmlElement& element, const std::string& label,
+                                         std::span<const uint8_t> bytes, const std::string& name) const
+    {
+        MeshLoadResult loaded = LoadFbxMesh(bytes, name, m_decodeImage);
+        if (!loaded.mesh)
+        {
+            Warn(element.line, label + ": cannot read the model (" + loaded.error + "), no mesh");
+            return nullptr;
+        }
+        for (const std::string& warning : loaded.warnings)
+        {
+            Warn(element.line, label + ": " + warning);
+        }
+        return loaded.mesh;
+    }
+
+    std::shared_ptr<const VectorField> LoadField(const XmlElement& element, const std::string& label,
+                                                 std::span<const uint8_t> bytes, const std::string& name) const
+    {
+        VectorFieldLoadResult loaded = LoadFga(bytes, name);
+        if (!loaded.field)
+        {
+            Warn(element.line, label + ": cannot read the FGA file (" + loaded.error + "), no field");
+            return nullptr;
+        }
+        return loaded.field;
+    }
+
     void WarnValue(const ParameterName& name, std::string_view text, std::string_view expected) const
     {
         Warn(m_element.line, std::string(name.id) + "=" + Quote(text) + " is not " + std::string(expected) +
@@ -601,13 +700,14 @@ private:
     const XmlElement& m_element;
     std::string m_context;
     const ImageDecoder& m_decodeImage;
+    XmlFileTable* m_files;
     std::vector<std::string>& m_warnings;
     std::vector<std::string> m_usedAttributes;
     std::vector<const XmlElement*> m_usedChildren;
 };
 
 template <typename Module>
-void WriteModules(XmlElement& emitterElement, const std::vector<std::unique_ptr<Module>>& stack)
+void WriteModules(XmlElement& emitterElement, const std::vector<std::unique_ptr<Module>>& stack, XmlFileTable* files)
 {
     for (const auto& module : stack)
     {
@@ -615,15 +715,15 @@ void WriteModules(XmlElement& emitterElement, const std::vector<std::unique_ptr<
         const ModuleType* type = FindModuleType(*module);
         element.SetAttribute("type", std::string(type ? type->id : module->GetTypeName()));
         element.SetAttribute("enabled", module->IsEnabled() ? "true" : "false");
-        XmlParameterWriter writer(element);
+        XmlParameterWriter writer(element, files);
         module->Reflect(writer);
     }
 }
 
-void LoadEmitter(const XmlElement& element, EmitterAsset& emitter, const ImageDecoder& decodeImage,
+void LoadEmitter(const XmlElement& element, EmitterAsset& emitter, const ImageDecoder& decodeImage, XmlFileTable* files,
                  std::vector<std::string>& warnings)
 {
-    XmlParameterReader settings(element, "emitter", decodeImage, warnings);
+    XmlParameterReader settings(element, "emitter", decodeImage, files, warnings);
     emitter.ReflectSettings(settings);
     settings.WarnUnused({}, false); // Renderer and Module elements are read below
 
@@ -643,7 +743,7 @@ void LoadEmitter(const XmlElement& element, EmitterAsset& emitter, const ImageDe
                 continue;
             }
             emitter.renderer = type->create();
-            XmlParameterReader reader(child, context + " renderer", decodeImage, warnings);
+            XmlParameterReader reader(child, context + " renderer", decodeImage, files, warnings);
             emitter.renderer->Reflect(reader);
             reader.WarnUnused({ "type" });
         }
@@ -660,7 +760,8 @@ void LoadEmitter(const XmlElement& element, EmitterAsset& emitter, const ImageDe
             }
 
             std::unique_ptr<EmitterModule> module = type->create();
-            XmlParameterReader reader(child, context + " module " + std::string(type->id), decodeImage, warnings);
+            XmlParameterReader reader(child, context + " module " + std::string(type->id), decodeImage, files,
+                                      warnings);
             bool enabled = true;
             if (const std::string* text = child.FindAttribute("enabled"); text && !ParseBool(*text, enabled))
             {
@@ -682,7 +783,29 @@ void LoadEmitter(const XmlElement& element, EmitterAsset& emitter, const ImageDe
 
 } // namespace
 
-std::string SaveParticleSystemXml(const ParticleSystemAsset& asset)
+std::string XmlFileTable::Add(std::string_view name, std::span<const uint8_t> bytes)
+{
+    for (const File& file : files)
+    {
+        if (file.bytes.size() == bytes.size() && std::equal(bytes.begin(), bytes.end(), file.bytes.begin()))
+        {
+            return file.id;
+        }
+    }
+    File& file = files.emplace_back();
+    file.id = std::to_string(files.size());
+    file.name = name;
+    file.bytes.assign(bytes.begin(), bytes.end());
+    return file.id;
+}
+
+const XmlFileTable::File* XmlFileTable::Find(std::string_view id) const
+{
+    const auto it = std::ranges::find(files, id, &File::id);
+    return it != files.end() ? &*it : nullptr;
+}
+
+XmlElement WriteParticleSystemElement(const ParticleSystemAsset& asset, XmlFileTable* files)
 {
     XmlElement root;
     root.name = "ParticleSystem";
@@ -693,19 +816,58 @@ std::string SaveParticleSystemXml(const ParticleSystemAsset& asset)
     for (const auto& emitter : asset.emitters)
     {
         XmlElement& emitterElement = root.AddChild("Emitter");
-        XmlParameterWriter settings(emitterElement);
+        XmlParameterWriter settings(emitterElement, files);
         emitter->ReflectSettings(settings);
 
         XmlElement& rendererElement = emitterElement.AddChild("Renderer");
         rendererElement.SetAttribute("type", std::string(emitter->renderer->GetTypeId()));
-        XmlParameterWriter renderer(rendererElement);
+        XmlParameterWriter renderer(rendererElement, files);
         emitter->renderer->Reflect(renderer);
 
-        WriteModules(emitterElement, emitter->spawnModules);
-        WriteModules(emitterElement, emitter->initializeModules);
-        WriteModules(emitterElement, emitter->updateModules);
+        WriteModules(emitterElement, emitter->spawnModules, files);
+        WriteModules(emitterElement, emitter->initializeModules, files);
+        WriteModules(emitterElement, emitter->updateModules, files);
     }
-    return WriteXml(root);
+    return root;
+}
+
+std::shared_ptr<ParticleSystemAsset> ReadParticleSystemElement(const XmlElement& element,
+                                                               const ImageDecoder& decodeImage, XmlFileTable* files,
+                                                               std::vector<std::string>& warnings)
+{
+    uint32_t version = kFormatVersion;
+    if (const std::string* text = element.FindAttribute("version"); text && !ParseUInt(*text, version))
+    {
+        warnings.push_back("version=" + Quote(*text) + " is not a number, reading as version " +
+                           std::to_string(kFormatVersion));
+    }
+    if (version > kFormatVersion)
+    {
+        warnings.push_back("the particle system is format version " + std::to_string(version) + ", newer than " +
+                           std::to_string(kFormatVersion) + ": unknown parts are skipped");
+    }
+
+    auto asset = std::make_shared<ParticleSystemAsset>();
+    if (const std::string* name = element.FindAttribute("name"))
+    {
+        asset->name = *name;
+    }
+    for (const XmlElement& child : element.children)
+    {
+        if (child.name != "Emitter")
+        {
+            warnings.push_back("line " + std::to_string(child.line) + ": unknown element <" + child.name +
+                               "> ignored");
+            continue;
+        }
+        LoadEmitter(child, asset->AddEmitter("Emitter"), decodeImage, files, warnings);
+    }
+    return asset;
+}
+
+std::string SaveParticleSystemXml(const ParticleSystemAsset& asset)
+{
+    return WriteXml(WriteParticleSystemElement(asset, nullptr));
 }
 
 ParticleSystemLoadResult LoadParticleSystemXml(std::string_view xml, const ImageDecoder& decodeImage)
@@ -718,41 +880,12 @@ ParticleSystemLoadResult LoadParticleSystemXml(std::string_view xml, const Image
         result.error = "not a valid XML file (" + parsed.error + ")";
         return result;
     }
-    const XmlElement& root = parsed.root;
-    if (root.name != "ParticleSystem")
+    if (parsed.root.name != "ParticleSystem")
     {
-        result.error = "the root element is <" + root.name + ">, expected <ParticleSystem>";
+        result.error = "the root element is <" + parsed.root.name + ">, expected <ParticleSystem>";
         return result;
     }
-
-    uint32_t version = kFormatVersion;
-    if (const std::string* text = root.FindAttribute("version"); text && !ParseUInt(*text, version))
-    {
-        result.warnings.push_back("version=" + Quote(*text) + " is not a number, reading as version " +
-                                  std::to_string(kFormatVersion));
-    }
-    if (version > kFormatVersion)
-    {
-        result.warnings.push_back("the file is format version " + std::to_string(version) + ", newer than " +
-                                  std::to_string(kFormatVersion) + ": unknown parts are skipped");
-    }
-
-    auto asset = std::make_shared<ParticleSystemAsset>();
-    if (const std::string* name = root.FindAttribute("name"))
-    {
-        asset->name = *name;
-    }
-    for (const XmlElement& child : root.children)
-    {
-        if (child.name != "Emitter")
-        {
-            result.warnings.push_back("line " + std::to_string(child.line) + ": unknown element <" + child.name +
-                                      "> ignored");
-            continue;
-        }
-        LoadEmitter(child, asset->AddEmitter("Emitter"), decodeImage, result.warnings);
-    }
-    result.asset = std::move(asset);
+    result.asset = ReadParticleSystemElement(parsed.root, decodeImage, nullptr, result.warnings);
     return result;
 }
 

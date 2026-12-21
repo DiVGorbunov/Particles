@@ -48,6 +48,9 @@ public:
 
     // Advances the scene by the time since the previous tick and renders a frame.
     void Tick();
+    // The same with a given time step, whatever the clock says: renders an effect's next moments
+    // as fast as the device can (the editor's previews).
+    void Step(float deltaTime);
 
     bool IsInitialized() const { return m_initialized; }
     const EngineStats& GetStats() const { return m_stats; }

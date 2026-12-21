@@ -32,9 +32,9 @@ std::unique_ptr<RendererDesc> Create()
 }
 
 template <typename T>
-constexpr RendererType Describe()
+constexpr RendererType Describe(std::string_view description)
 {
-    return { T::kTypeId, T::kTypeName, &Create<T> };
+    return { T::kTypeId, T::kTypeName, &Create<T>, description };
 }
 
 } // namespace
@@ -83,9 +83,19 @@ void MeshRendererDesc::Reflect(ParameterVisitor& visitor)
 std::span<const RendererType> GetRendererTypes()
 {
     static constexpr RendererType types[] = {
-        Describe<SpriteRendererDesc>(),
-        Describe<RibbonRendererDesc>(),
-        Describe<MeshRendererDesc>(),
+        Describe<SpriteRendererDesc>(
+            "One quad per particle, facing the camera. Without a texture it is a soft round dot. A texture may be a "
+            "flipbook: a grid of frames of frameWidth x frameHeight pixels. blendMode Additive is for fire, sparks and "
+            "glow, AlphaBlend for smoke and dust, Opaque cuts out by alpha, Distortion bends what is behind (heat haze, "
+            "shock waves). intensity above 1 glows. lit shades it by the scene's lights (smoke, dust). alignment "
+            "Velocity turns the sprite along its flight, needed for streaks with SizeOverVelocity."),
+        Describe<RibbonRendererDesc>(
+            "Joins the emitter's particles in spawn order into one strip facing the camera, like the trail behind a "
+            "moving source. A particle's size is the strip's width there. Use it with OrbitLocation or a moving "
+            "source, a steady SpawnRate and World simulation space."),
+        Describe<MeshRendererDesc>(
+            "A solid 3D model per particle, scaled by the particle's size, turned by its rotation and tinted by its "
+            "color: debris, shards, stones. Without a mesh it draws cubes. Usually Opaque and lit. CPU emitters only."),
     };
     return types;
 }

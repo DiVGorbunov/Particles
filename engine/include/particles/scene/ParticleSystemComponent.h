@@ -16,6 +16,8 @@ public:
 
     void Update(float deltaTime) override;
     void Restart() { m_instance.Restart(); }
+    // Plays another asset from its start, with the same seed.
+    void SetAsset(std::shared_ptr<const ParticleSystemAsset> asset);
 
     const ParticleSystemInstance& GetInstance() const { return m_instance; }
 
