@@ -1,5 +1,5 @@
-# Effects deleted over MCP are kept aside here
-/effects/deleted/
+# Effects the MCP server saves for models: a local workspace (the startup scene keeps the ones in the demo)
+/effects/
 
 # Toolchain installed by tools/bootstrap.ps1
 /.deps/
